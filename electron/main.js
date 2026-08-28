@@ -38,12 +38,14 @@ function waitForServer(url, timeoutMs = 30000) {
 }
 
 function createMainWindow() {
+  const iconPath = path.join(__dirname, '../public/icon.png');
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 1024,
     minHeight: 700,
-    title: 'AutoNovel',
+    title: 'DraftSuite',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 16, y: 16 },
     backgroundColor: '#f1f5f9',
@@ -57,23 +59,42 @@ function createMainWindow() {
 
   const serverUrl = `http://localhost:${PORT}`;
 
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    console.error(`[Electron] Failed to load ${validatedURL}: ${errorDescription} (${errorCode})`);
+    if (isDev) {
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(serverUrl);
+        }
+      }, 1500);
+    }
+  });
+
   if (isDev) {
-    waitForServer(serverUrl)
+    waitForServer(serverUrl, 60000)
       .then(() => {
-        mainWindow.loadURL(serverUrl);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(serverUrl);
+        }
       })
       .catch((err) => {
         console.error('Failed to connect to dev server:', err);
-        mainWindow.loadURL(serverUrl);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(serverUrl);
+        }
       });
   } else {
     // In production, load the local Next.js server
     waitForServer(serverUrl, 10000)
       .then(() => {
-        mainWindow.loadURL(serverUrl);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(serverUrl);
+        }
       })
       .catch(() => {
-        mainWindow.loadURL(serverUrl);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(serverUrl);
+        }
       });
   }
 
@@ -189,9 +210,9 @@ function setupApplicationMenu() {
       role: 'help',
       submenu: [
         {
-          label: 'AutoNovel Documentation',
+          label: 'DraftSuite Documentation',
           click: async () => {
-            await shell.openExternal('https://github.com/theglassdesk/autonovel-ui');
+            await shell.openExternal('https://github.com/theglassdesk/DraftSuite');
           },
         },
       ],

@@ -9,7 +9,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: 'AutoNovel UI',
+  title: 'DraftSuite',
   description: 'Desktop-style local inference novel generator.',
 };
 

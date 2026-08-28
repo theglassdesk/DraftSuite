@@ -1,9 +1,11 @@
 {
-  "appId": "com.theglassdesk.autonovel",
-  "productName": "AutoNovel",
+  "appId": "com.draftsuite.app",
+  "productName": "DraftSuite",
   "directories": {
-    "output": "dist-electron"
+    "output": "dist-electron",
+    "buildResources": "build"
   },
+  "icon": "build/icon.png",
   "files": [
     "electron/**/*",
     "dist/**/*",
@@ -12,6 +14,7 @@
     "package.json"
   ],
   "mac": {
+    "icon": "build/icon.icns",
     "category": "public.app-category.productivity",
     "target": [
       {
@@ -27,6 +30,7 @@
     "gatekeeperAssess": false
   },
   "win": {
+    "icon": "build/icon.ico",
     "target": [
       {
         "target": "nsis",
@@ -45,6 +49,7 @@
     "createStartMenuShortcut": true
   },
   "linux": {
+    "icon": "build/icon.png",
     "target": [
       "AppImage",
       "deb"

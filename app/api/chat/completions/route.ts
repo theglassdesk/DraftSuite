@@ -8,11 +8,16 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
-    const { model, messages, temperature = 0.7, max_tokens, provider } = await req.json();
+    const body = await req.json();
+    const { model, messages, temperature = 0.7, max_tokens, provider } = body;
+    const headerKey = req.headers.get('x-api-key') || undefined;
+    const clientKey = body.apiKey || headerKey;
 
     if (provider === 'anthropic') {
-      const apiKey = process.env.ANTHROPIC_API_KEY;
-      if (!apiKey) throw new Error("ANTHROPIC_API_KEY is missing in your .env file.");
+      const apiKey = clientKey || process.env.ANTHROPIC_API_KEY;
+      if (!apiKey) {
+        throw new Error("Anthropic API key is missing. Please add your key in Settings or your .env file (ANTHROPIC_API_KEY).");
+      }
       
       const anthropic = new Anthropic({ apiKey });
       // Extract system message
@@ -58,8 +63,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (provider === 'openrouter') {
-      const apiKey = process.env.OPENROUTER_API_KEY;
-      if (!apiKey) throw new Error("OPENROUTER_API_KEY is missing in your .env file.");
+      const apiKey = clientKey || process.env.OPENROUTER_API_KEY;
+      if (!apiKey) {
+        throw new Error("OpenRouter API key is missing. Please add your key in Settings or your .env file (OPENROUTER_API_KEY).");
+      }
 
       const openai = new OpenAI({
         baseURL: "https://openrouter.ai/api/v1",
@@ -105,8 +112,62 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (provider === 'openai') {
+      const apiKey = clientKey || process.env.OPENAI_API_KEY;
+      if (!apiKey) {
+        throw new Error("OpenAI API key is missing. Please add your key in Settings or your .env file (OPENAI_API_KEY).");
+      }
+
+      const openai = new OpenAI({
+        apiKey,
+      });
+
+      const response: any = await openai.chat.completions.create({
+        model: model || "gpt-4o",
+        messages: messages,
+        temperature: temperature,
+        max_tokens: max_tokens || undefined,
+      });
+
+      if (response.error) {
+        const errDetail = typeof response.error === 'string' ? response.error : JSON.stringify(response.error);
+        throw new Error(`OpenAI error: ${errDetail}`);
+      }
+
+      const choice = response.choices?.[0];
+      const messageObj = choice?.message;
+      let textContent = messageObj?.content || messageObj?.reasoning || messageObj?.thinking || '';
+
+      if (!textContent || !textContent.trim()) {
+        const finishReason = choice?.finish_reason;
+        const refusal = messageObj?.refusal;
+        let details = [];
+        if (finishReason) details.push(`Finish reason: ${finishReason}`);
+        if (refusal) details.push(`Refusal: ${refusal}`);
+        const extraInfo = details.length > 0 ? ` (${details.join(', ')})` : '';
+
+        throw new Error(`OpenAI returned an empty response for model '${model}'${extraInfo}.`);
+      }
+
+      return NextResponse.json({
+        choices: [
+          {
+            message: {
+              role: 'assistant',
+              content: textContent
+            }
+          }
+        ]
+      });
+    }
+
     // Default to Gemini
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const geminiKey = clientKey || process.env.GEMINI_API_KEY;
+    if (!geminiKey) {
+      throw new Error("Google Gemini API key is missing. Please add your key in Settings or your .env file (GEMINI_API_KEY).");
+    }
+
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
     
     // Convert OpenAI messages format to Gemini format
     let systemInstruction = "";

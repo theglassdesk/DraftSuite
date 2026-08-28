@@ -15,23 +15,23 @@ export function SeriesWorkspace() {
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-50 relative overflow-hidden">
       {/* Header */}
-      <div className="px-6 py-4 bg-white border-b border-slate-200 shrink-0">
+      <div className="px-6 py-4 bg-white border-b border-slate-200 shrink-0 app-drag-region">
         <div className="flex items-center gap-3 max-w-4xl mx-auto w-full">
-          <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 app-no-drag">
             <Library size={20} />
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 app-no-drag">
             <input
               type="text"
               value={series.title}
               onChange={(e) => updateSeries(series.id, { title: e.target.value })}
-              className="text-2xl font-semibold text-slate-900 bg-transparent border-none p-0 focus:ring-0 placeholder:text-slate-300 w-full truncate"
+              className="text-2xl font-semibold text-slate-900 bg-transparent border-none p-0 focus:ring-0 placeholder:text-slate-300 w-full truncate app-no-drag"
               placeholder="Untitled Series"
             />
           </div>
           <button
             onClick={() => setShowImportModal(true)}
-            className="flex items-center gap-2 px-3 py-2 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg shadow-sm transition-colors shrink-0"
+            className="flex items-center gap-2 px-3 py-2 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg shadow-sm transition-colors shrink-0 app-no-drag"
             title="Import manuscript (.md) into this series"
           >
             <Upload size={14} />

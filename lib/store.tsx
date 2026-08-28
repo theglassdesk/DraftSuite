@@ -98,11 +98,11 @@ export type AppState = {
   currentView: 'project' | 'series' | 'chat';
   chatSessions: ChatSession[];
   settings: {
-    draftingProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter';
+    draftingProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter' | 'openai';
     draftingModel: string;
-    chatProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter';
+    chatProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter' | 'openai';
     chatModel: string;
-    editingProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter';
+    editingProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter' | 'openai';
     editingModel: string;
     apiUrl: string;
     systemPrompt: string;
@@ -111,6 +111,12 @@ export type AppState = {
     antiPatterns: string;
     autoSaveToDisk: boolean;
     requestTimeoutMinutes: number;
+    apiKeys: {
+      gemini?: string;
+      anthropic?: string;
+      openai?: string;
+      openrouter?: string;
+    };
   };
 };
 
@@ -154,7 +160,13 @@ const defaultSettings = {
   antiSlop: 'AVOID these overused AI words and phrases: "tapestry", "testament", "symphony", "labyrinth", "shivers down spine", "let out a breath they didn\'t know they were holding", "eyes flashed", "needless to say", "in a world where", "a dance of", "delve".',
   antiPatterns: 'AVOID structural AI patterns:\n- Do not end chapters with moralizing summaries, rhetorical questions, or neat wrap-ups.\n- Avoid overly balanced dialogue where everyone speaks in complete, polite paragraphs.\n- Avoid sudden, unearned emotional shifts or overly therapeutic language ("I see you", "your feelings are valid").\n- CONTINUITY: Do NOT re-introduce characters or re-describe their physical traits if they were established in previous chapters.\n- POV CONSTRAINTS: Characters must NOT know things that happened in other POV chapters unless they were explicitly told or it is detailed in the outline.',
   autoSaveToDisk: false,
-  requestTimeoutMinutes: 5
+  requestTimeoutMinutes: 5,
+  apiKeys: {
+    gemini: '',
+    anthropic: '',
+    openai: '',
+    openrouter: '',
+  },
 };
 
 const StoreContext = createContext<StoreContextType | null>(null);
@@ -165,40 +177,51 @@ function loadState(): AppState {
     const saved = localStorage.getItem('autonovel_state');
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (parsed.settings) {
-        parsed.settings = { ...defaultSettings, ...parsed.settings };
-        // Migrate from useGemini boolean to provider string
-        if (typeof (parsed.settings as any).useGemini === 'boolean') {
-            parsed.settings.draftingProvider = (parsed.settings as any).useGemini ? 'gemini' : 'local';
-            parsed.settings.chatProvider = parsed.settings.draftingProvider;
-            delete (parsed.settings as any).useGemini;
-        }
-        
-        // Migrate from single provider to drafting/chat providers
-        if ((parsed.settings as any).provider && !parsed.settings.draftingProvider) {
-          parsed.settings.draftingProvider = (parsed.settings as any).provider;
-          parsed.settings.chatProvider = (parsed.settings as any).provider;
-          delete (parsed.settings as any).provider;
-        }
-        if ((parsed.settings as any).model && !parsed.settings.draftingModel) {
-          parsed.settings.draftingModel = (parsed.settings as any).model;
-          parsed.settings.chatModel = (parsed.settings as any).model;
-          delete (parsed.settings as any).model;
-        }
-
-        if (typeof parsed.settings.draftingProvider === 'undefined') parsed.settings.draftingProvider = defaultSettings.draftingProvider;
-        if (typeof parsed.settings.draftingModel === 'undefined') parsed.settings.draftingModel = defaultSettings.draftingModel;
-        if (typeof parsed.settings.chatProvider === 'undefined') parsed.settings.chatProvider = defaultSettings.chatProvider;
-        if (typeof parsed.settings.chatModel === 'undefined') parsed.settings.chatModel = defaultSettings.chatModel;
-        if (typeof parsed.settings.editingProvider === 'undefined') parsed.settings.editingProvider = defaultSettings.editingProvider;
-        if (typeof parsed.settings.editingModel === 'undefined') parsed.settings.editingModel = defaultSettings.editingModel;
-        if (typeof parsed.settings.craftRules === 'undefined') parsed.settings.craftRules = defaultSettings.craftRules;
-        if (typeof parsed.settings.antiSlop === 'undefined') parsed.settings.antiSlop = defaultSettings.antiSlop;
-        if (typeof parsed.settings.antiPatterns === 'undefined') parsed.settings.antiPatterns = defaultSettings.antiPatterns;
-        if (typeof parsed.settings.autoSaveToDisk === 'undefined') parsed.settings.autoSaveToDisk = defaultSettings.autoSaveToDisk;
-        if (typeof parsed.settings.requestTimeoutMinutes === 'undefined') parsed.settings.requestTimeoutMinutes = defaultSettings.requestTimeoutMinutes;
+      
+      if (!parsed.settings) {
+        parsed.settings = defaultSettings;
+      } else {
+        parsed.settings = {
+          ...defaultSettings,
+          ...parsed.settings,
+          apiKeys: { ...defaultSettings.apiKeys, ...(parsed.settings.apiKeys || {}) }
+        };
       }
+
+      // Migrate from useGemini boolean to provider string
+      if (typeof (parsed.settings as any).useGemini === 'boolean') {
+          parsed.settings.draftingProvider = (parsed.settings as any).useGemini ? 'gemini' : 'local';
+          parsed.settings.chatProvider = parsed.settings.draftingProvider;
+          delete (parsed.settings as any).useGemini;
+      }
+      
+      // Migrate from single provider to drafting/chat providers
+      if ((parsed.settings as any).provider && !parsed.settings.draftingProvider) {
+        parsed.settings.draftingProvider = (parsed.settings as any).provider;
+        parsed.settings.chatProvider = (parsed.settings as any).provider;
+        delete (parsed.settings as any).provider;
+      }
+      if ((parsed.settings as any).model && !parsed.settings.draftingModel) {
+        parsed.settings.draftingModel = (parsed.settings as any).model;
+        parsed.settings.chatModel = (parsed.settings as any).model;
+        delete (parsed.settings as any).model;
+      }
+
+      if (typeof parsed.settings.draftingProvider === 'undefined') parsed.settings.draftingProvider = defaultSettings.draftingProvider;
+      if (typeof parsed.settings.draftingModel === 'undefined') parsed.settings.draftingModel = defaultSettings.draftingModel;
+      if (typeof parsed.settings.chatProvider === 'undefined') parsed.settings.chatProvider = defaultSettings.chatProvider;
+      if (typeof parsed.settings.chatModel === 'undefined') parsed.settings.chatModel = defaultSettings.chatModel;
+      if (typeof parsed.settings.editingProvider === 'undefined') parsed.settings.editingProvider = defaultSettings.editingProvider;
+      if (typeof parsed.settings.editingModel === 'undefined') parsed.settings.editingModel = defaultSettings.editingModel;
+      if (typeof parsed.settings.craftRules === 'undefined') parsed.settings.craftRules = defaultSettings.craftRules;
+      if (typeof parsed.settings.antiSlop === 'undefined') parsed.settings.antiSlop = defaultSettings.antiSlop;
+      if (typeof parsed.settings.antiPatterns === 'undefined') parsed.settings.antiPatterns = defaultSettings.antiPatterns;
+      if (typeof parsed.settings.autoSaveToDisk === 'undefined') parsed.settings.autoSaveToDisk = defaultSettings.autoSaveToDisk;
+      if (typeof parsed.settings.requestTimeoutMinutes === 'undefined') parsed.settings.requestTimeoutMinutes = defaultSettings.requestTimeoutMinutes;
+      if (typeof parsed.settings.apiKeys === 'undefined') parsed.settings.apiKeys = defaultSettings.apiKeys;
+
       if (!parsed.series) parsed.series = [];
+      if (!parsed.projects) parsed.projects = [];
       if (!parsed.chatSessions) parsed.chatSessions = [];
       
       // Migrate old planningChat to a ChatSession
@@ -215,32 +238,31 @@ function loadState(): AppState {
 
       if (!parsed.currentView) parsed.currentView = parsed.currentSeriesId ? 'series' : 'project';
       
-      if (parsed.projects) {
-        parsed.projects = parsed.projects.map((p: any) => ({
-          ...p,
-          characters: (p.characters || []).map((c: any) => ({
-            id: c.id || crypto.randomUUID(),
-            name: c.name || '',
-            description: c.description || '',
-            role: c.role || '',
-            identity: c.identity || '',
-            physicalDescription: c.physicalDescription || '',
-            distinctFeatures: c.distinctFeatures || '',
-            coreValues: c.coreValues || '',
-            flaws: c.flaws || '',
-            fears: c.fears || '',
-            want: c.want || '',
-            need: c.need || '',
-            lie: c.lie || '',
-          })),
-          chapters: (p.chapters || []).map((ch: any) => ({
-            ...ch,
-            status: ch.status === 'revised' ? 'drafted' : ch.status
-          })),
-          sampleProse: p.sampleProse || '',
-          reservedLocations: p.reservedLocations || ''
-        }));
-      }
+      parsed.projects = parsed.projects.map((p: any) => ({
+        ...p,
+        characters: (p.characters || []).map((c: any) => ({
+          id: c.id || crypto.randomUUID(),
+          name: c.name || '',
+          description: c.description || '',
+          role: c.role || '',
+          identity: c.identity || '',
+          physicalDescription: c.physicalDescription || '',
+          distinctFeatures: c.distinctFeatures || '',
+          coreValues: c.coreValues || '',
+          flaws: c.flaws || '',
+          fears: c.fears || '',
+          want: c.want || '',
+          need: c.need || '',
+          lie: c.lie || '',
+        })),
+        chapters: (p.chapters || []).map((ch: any) => ({
+          ...ch,
+          status: ch.status === 'revised' ? 'drafted' : ch.status
+        })),
+        sampleProse: p.sampleProse || '',
+        reservedLocations: p.reservedLocations || ''
+      }));
+
       return parsed;
     }
   } catch (e) {
@@ -391,7 +413,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const updateSettings = (updates: Partial<AppState['settings']>) => {
     setState(prev => ({
       ...prev,
-      settings: { ...prev.settings, ...updates }
+      settings: {
+        ...prev.settings,
+        ...updates,
+        apiKeys: {
+          ...prev.settings?.apiKeys,
+          ...(updates.apiKeys || {})
+        }
+      }
     }));
   };
 

@@ -98,13 +98,14 @@ export function Workspace() {
   const effectiveSystemPrompt = project.systemPrompt || series?.systemPrompt || state.settings.systemPrompt;
   const effectivePenName = project.penName || series?.penName;
   const seriesContext = series ? { premise: series.premise, penName: effectivePenName, previousBooksSummary: project.previousBooksSummary } : { penName: effectivePenName, previousBooksSummary: project.previousBooksSummary };
+  const draftingApiKey = state.settings.apiKeys?.[state.settings.draftingProvider as keyof typeof state.settings.apiKeys] || '';
 
   const handleGenerateSynopsis = async () => {
     setLoading('synopsis');
     setError(null);
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const result = await generateSynopsis(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.title, project.premise, state.settings.draftingProvider, seriesContext);
+      const result = await generateSynopsis(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.title, project.premise, state.settings.draftingProvider, seriesContext, draftingApiKey);
       updateProject(project.id, { synopsis: result });
     } catch (e: any) {
       setError(e.message);
@@ -118,7 +119,7 @@ export function Workspace() {
     setError(null);
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const result = await generateCharacters(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext);
+      const result = await generateCharacters(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext, false, draftingApiKey);
       const charactersWithIds = result.map((c: any) => ({
         id: c.id || crypto.randomUUID(),
         name: c.name || '',
@@ -155,7 +156,8 @@ export function Workspace() {
         series.premise,
         state.settings.draftingProvider,
         seriesContext,
-        true
+        true,
+        draftingApiKey
       );
       const charactersWithIds = result.map((c: any) => ({
         id: c.id || crypto.randomUUID(),
@@ -196,7 +198,8 @@ export function Workspace() {
         state.settings.draftingProvider,
         project.povType || 'Third Person Limited',
         project.dualPov,
-        seriesContext
+        seriesContext,
+        draftingApiKey
       );
 
       // Initialize chapter data based on outline
@@ -231,7 +234,8 @@ export function Workspace() {
         state.settings.draftingProvider,
         project.povType || 'Third Person Limited',
         project.dualPov,
-        seriesContext
+        seriesContext,
+        draftingApiKey
       );
 
       const combinedOutline = [...project.outline, ...newOutlineData];
@@ -296,7 +300,8 @@ export function Workspace() {
         seriesContext,
         project.storySoFar,
         project.sampleProse,
-        project.reservedLocations
+        project.reservedLocations,
+        draftingApiKey
       );
 
       setGeneratedBeats(result);
@@ -354,7 +359,10 @@ export function Workspace() {
         project.storySoFar,
         project.sampleProse,
         project.reservedLocations,
-        approvedBeats
+        approvedBeats,
+        undefined,
+        undefined,
+        draftingApiKey
       );
 
       // Automatically update the Story So Far
@@ -366,7 +374,9 @@ export function Workspace() {
           effectiveSystemPrompt,
           project.storySoFar || '',
           result,
-          state.settings.draftingProvider
+          state.settings.draftingProvider,
+          seriesContext,
+          draftingApiKey
         );
       } catch (err) {
         console.error("Failed to update story so far:", err);
@@ -391,7 +401,7 @@ export function Workspace() {
     setError(null);
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const result = await generateTitle(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext);
+      const result = await generateTitle(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext, draftingApiKey);
       updateProject(project.id, { title: result });
     } catch (e: any) {
       setError(e.message);
@@ -433,7 +443,8 @@ export function Workspace() {
         project.characters,
         state.settings.draftingProvider,
         seriesContext,
-        project.storySoFar
+        project.storySoFar,
+        draftingApiKey
       );
 
       setPendingRevision({
@@ -580,19 +591,19 @@ ${formattedText}
   return (
     <div className="flex-1 flex flex-col h-full bg-transparent relative overflow-hidden">
       {/* Header */}
-      <div className="h-14 border-b border-white/20 flex items-center justify-between px-6 shrink-0 bg-white/20 z-30 w-full pl-6">
-        <div className="flex-1 flex max-w-lg items-center relative group">
+      <div className="h-14 border-b border-white/20 flex items-center justify-between px-6 shrink-0 bg-white/20 z-30 w-full pl-6 app-drag-region">
+        <div className="flex-1 flex max-w-lg items-center relative group app-no-drag">
           <input
             type="text"
             value={project.title}
             onChange={e => updateProject(project.id, { title: e.target.value })}
-            className="text-lg font-medium text-slate-900 focus:outline-none placeholder-slate-400 bg-transparent w-full truncate"
+            className="text-lg font-medium text-slate-900 focus:outline-none placeholder-slate-400 bg-transparent w-full truncate app-no-drag"
             placeholder="Novel Title"
           />
           <button
             onClick={handleGenerateTitle}
             disabled={loading === 'title' || !project.synopsis}
-            className={`ml-2 p-1.5 shrink-0 rounded transition-colors ${!project.synopsis || loading === 'title'
+            className={`ml-2 p-1.5 shrink-0 rounded transition-colors app-no-drag ${!project.synopsis || loading === 'title'
               ? 'text-slate-400 cursor-not-allowed opacity-40'
               : 'text-indigo-500 hover:bg-white/40 hover:text-indigo-600'
               }`}
@@ -602,19 +613,19 @@ ${formattedText}
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 app-no-drag">
           <button
             onClick={() => setShowImportModal(true)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-white/40 border border-white/60 hover:bg-white/60 text-slate-800 text-xs font-medium rounded-lg transition-colors shadow-sm"
+            className="flex items-center gap-2 px-3 py-1.5 bg-white/40 border border-white/60 hover:bg-white/60 text-slate-800 text-xs font-medium rounded-lg transition-colors shadow-sm app-no-drag"
             title="Import Manuscript (.md) into this book or series"
           >
             <Upload size={14} className="text-indigo-600" /> Import Manuscript
           </button>
           {hasChapters && (
-            <div className="relative">
+            <div className="relative app-no-drag">
               <button
                 onClick={() => setShowDownloadDraftMenu(!showDownloadDraftMenu)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors shadow-sm"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors shadow-sm app-no-drag"
                 title="Download Full Manuscript (.md, .doc, .txt)"
               >
                 <Download size={14} />
@@ -624,7 +635,7 @@ ${formattedText}
 
               {showDownloadDraftMenu && (
                 <div
-                  className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
+                  className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 app-no-drag"
                   onMouseLeave={() => setShowDownloadDraftMenu(false)}
                 >
                   <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1">
@@ -635,7 +646,7 @@ ${formattedText}
                       downloadManuscript('md');
                       setShowDownloadDraftMenu(false);
                     }}
-                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors"
+                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors app-no-drag"
                   >
                     <span className="font-medium">Markdown (.md)</span>
                     <span className="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">.md</span>
@@ -645,7 +656,7 @@ ${formattedText}
                       downloadManuscript('doc');
                       setShowDownloadDraftMenu(false);
                     }}
-                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors"
+                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors app-no-drag"
                   >
                     <span className="font-medium">Word Document (.doc)</span>
                     <span className="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">.doc</span>
@@ -655,7 +666,7 @@ ${formattedText}
                       downloadManuscript('txt');
                       setShowDownloadDraftMenu(false);
                     }}
-                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors"
+                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors app-no-drag"
                   >
                     <span className="font-medium">Plain Text (.txt)</span>
                     <span className="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">.txt</span>
@@ -664,22 +675,22 @@ ${formattedText}
               )}
             </div>
           )}
-          <div className="flex items-center gap-1 bg-white/20 p-1 rounded-lg border border-white/20">
+          <div className="flex items-center gap-1 bg-white/20 p-1 rounded-lg border border-white/20 app-no-drag">
             <button
               onClick={() => setActiveTab('foundation')}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-all ${activeTab === 'foundation' ? 'bg-white/60 shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900 hover:bg-white/20'}`}
+              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-all app-no-drag ${activeTab === 'foundation' ? 'bg-white/60 shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900 hover:bg-white/20'}`}
             >
               <Layers size={14} /> Foundation
             </button>
             <button
               onClick={() => setActiveTab('drafting')}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-all ${activeTab === 'drafting' ? 'bg-white/60 shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900 hover:bg-white/20'}`}
+              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-all app-no-drag ${activeTab === 'drafting' ? 'bg-white/60 shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900 hover:bg-white/20'}`}
             >
               <PenTool size={14} /> Drafting
             </button>
             <button
               onClick={() => setActiveTab('editing')}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-all ${activeTab === 'editing' ? 'bg-white/60 shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900 hover:bg-white/20'}`}
+              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-all app-no-drag ${activeTab === 'editing' ? 'bg-white/60 shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900 hover:bg-white/20'}`}
             >
               <Wand2 size={14} /> Editing
             </button>

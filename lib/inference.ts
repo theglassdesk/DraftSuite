@@ -13,7 +13,8 @@ export async function generateChatCompletion(
   max_tokens?: number,
   provider?: string,
   signal?: AbortSignal,
-  timeoutMs?: number
+  timeoutMs?: number,
+  apiKey?: string
 ) {
   let timerId: NodeJS.Timeout | null = null;
   let isTimedOut = false;
@@ -39,13 +40,15 @@ export async function generateChatCompletion(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(apiKey ? { 'x-api-key': apiKey } : {})
       },
       body: JSON.stringify({
         model,
         messages,
         temperature,
         ...(max_tokens && { max_tokens }),
-        ...(provider && { provider })
+        ...(provider && { provider }),
+        ...(apiKey && { apiKey })
       }),
       signal: controller.signal
     });
@@ -302,24 +305,24 @@ const PLANNING_SYSTEM_PROMPT = `You are an expert fiction planning agent and str
 
 const TITLE_SYSTEM_PROMPT = `You are an expert fiction planning agent and structural editor. Your job is to help plan, structure, and package commercial fiction. You specialize in genres with strong reader expectations, specifically dark romance, psychological thrillers, and small town contemporary romance/western romance. When you create the book title, you must match the conventions of the requested genre. A small town romance title needs a cozy, community focused feel. A dark romance or thriller requires an intense or ominous tone. Keep titles memorable and under five words.`;
 
-export async function generateSynopsis(apiUrl: string, model: string, systemPrompt: string, title: string, premise: string, provider?: string, seriesContext?: SeriesContext) {
+export async function generateSynopsis(apiUrl: string, model: string, systemPrompt: string, title: string, premise: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string) {
   const messages: Message[] = [
     { role: 'system', content: PLANNING_SYSTEM_PROMPT },
     { role: 'user', content: `Write a detailed 2-3 paragraph synopsis for a novel titled "${title}".\n\nPremise: ${premise}${buildSeriesContextString(seriesContext)}\n\nDo not include any pleasantries, just the synopsis text.` }
   ];
-  return generateChatCompletion(apiUrl, model, messages, 0.8, 1500, provider);
+  return generateChatCompletion(apiUrl, model, messages, 0.8, 1500, provider, undefined, undefined, apiKey);
 }
 
-export async function generateTitle(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext) {
+export async function generateTitle(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string) {
   const messages: Message[] = [
     { role: 'system', content: TITLE_SYSTEM_PROMPT },
     { role: 'user', content: `Based on the following synopsis, suggest a single, compelling title for the novel. Return ONLY the title text, nothing else. No quotes.${buildSeriesContextString(seriesContext)}\n\nSynopsis:\n${synopsis}` }
   ];
-  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, 50, provider);
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, 50, provider, undefined, undefined, apiKey);
   return response.replace(/["']/g, '').trim();
 }
 
-export async function generateCharacters(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext, isFromBible?: boolean) {
+export async function generateCharacters(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext, isFromBible?: boolean, apiKey?: string) {
   const sourceType = isFromBible ? 'series bible (premise, lore, and world details)' : 'synopsis';
   const sourceLabel = isFromBible ? 'Series Bible' : 'Synopsis';
   const messages: Message[] = [
@@ -350,7 +353,7 @@ Format your response EXACTLY as a JSON array of 8 to 10 objects with the exact k
 
 IMPORTANT: Make sure all JSON strings are valid. If you need to write quotation marks inside any string value, use single quotes (e.g. 'Bull') instead of unescaped double quotes.` }
   ];
-  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider);
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
   try {
     return parseJSONWithRepair(response);
   } catch (e) {
@@ -370,7 +373,8 @@ export async function generateOutline(
   provider?: string,
   povType?: string,
   dualPov?: boolean,
-  seriesContext?: SeriesContext
+  seriesContext?: SeriesContext,
+  apiKey?: string
 ) {
   let templateInstruction = '';
   if (outlineTemplate && outlineTemplate.trim() !== '') {
@@ -402,7 +406,7 @@ ${JSON.stringify(characters)}${templateInstruction}
 Format your response EXACTLY as a JSON array of objects with keys: "chapterNumber" (number), "title" (string), "summary" (string), "pov" (string - the name of the character whose perspective the chapter is from). Just the raw array, no markdown blocks.` }
   ];
   // passing -1 or high token limit if possible, or just omitting to let local model use max
-  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider);
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
   try {
     return parseJSONWithRepair(response);
   } catch (e) {
@@ -422,7 +426,8 @@ export async function continueOutline(
   provider?: string,
   povType?: string,
   dualPov?: boolean,
-  seriesContext?: SeriesContext
+  seriesContext?: SeriesContext,
+  apiKey?: string
 ) {
   const lastChapter = currentOutline.length > 0 ? currentOutline[currentOutline.length - 1].chapterNumber : 0;
 
@@ -443,7 +448,7 @@ export async function continueOutline(
 
   const messages: Message[] = [
     { role: 'system', content: PLANNING_SYSTEM_PROMPT },
-    { role: 'user', content: `Given the synopsis and characters, continue outlining the chapters for the novel starting from Chapter ${lastChapter + 1}. Aim for 5-10 MORE chapters.
+    { role: 'user', content: `Given the synopsis, characters, and existing outline up to Chapter ${lastChapter}, generate the NEXT set of 5 to 10 chapters to continue the novel outline.
 
 ${povInstruction}${buildSeriesContextString(seriesContext)}
 
@@ -451,14 +456,14 @@ Synopsis:
 ${synopsis}
 
 Characters:
-${JSON.stringify(characters)}${templateInstruction}
+${JSON.stringify(characters)}
 
-Existing Outline (Chapters 1 to ${lastChapter}):
-${JSON.stringify(currentOutline)}
+Current Outline So Far:
+${JSON.stringify(currentOutline)}${templateInstruction}
 
-Format your response EXACTLY as a JSON array of objects with keys: "chapterNumber" (number), "title" (string), "summary" (string), "pov" (string - the name of the character whose perspective the chapter is from). Just the raw array, no markdown blocks.` }
+Format your response EXACTLY as a JSON array of NEW chapter objects starting at Chapter ${lastChapter + 1} with keys: "chapterNumber" (number), "title" (string), "summary" (string), "pov" (string - the name of the character whose perspective the chapter is from). Do NOT include the previous chapters, only output the new continuing chapters. Just the raw array, no markdown blocks.` }
   ];
-  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider);
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
   try {
     return parseJSONWithRepair(response);
   } catch (e) {
@@ -482,7 +487,8 @@ export async function generateChapterBeats(
   seriesContext?: SeriesContext,
   storySoFar?: string,
   sampleProse?: string,
-  reservedLocations?: string
+  reservedLocations?: string,
+  apiKey?: string
 ) {
   const chapterDef = outline.find(c => c.chapterNumber === chapterNumber);
   if (!chapterDef) throw new Error("Chapter not found in outline");
@@ -535,48 +541,39 @@ export async function generateChapterBeats(
   }
 
   if (nextChapters.length > 0 || (reservedLocations && reservedLocations.trim() !== '')) {
-    userPrompt += `--- FORWARD BOUNDARY (DO NOT WRITE ANY OF THIS) ---\n`;
-    userPrompt += `The following chapters have NOT happened yet. Do not write, foreshadow-as-action, or partially stage any of these events. If your draft is trending toward any of them, stop the chapter short instead.\n\n`;
+    userPrompt += `--- FORWARD BOUNDARY (DO NOT PLAN ANY OF THIS IN THESE BEATS) ---\n`;
+    userPrompt += `The following chapters have NOT happened yet. Do not write, foreshadow-as-action, or partially stage any of these events. If your beats trend toward any of them, stop earlier.\n\n`;
     
     nextChapters.forEach(ch => {
       userPrompt += `Chapter ${ch.chapterNumber}: "${ch.title}" — ${ch.summary}\n`;
     });
     
     if (reservedLocations && reservedLocations.trim() !== '') {
-      userPrompt += `\nSPECIFIC LOCATIONS/OBJECTS RESERVED FOR LATER (do not have characters reach or interact with these yet): ${reservedLocations}\n`;
+      userPrompt += `\nSPECIFIC LOCATIONS/OBJECTS RESERVED FOR LATER: ${reservedLocations}\n`;
     }
     userPrompt += `\n`;
   }
 
   if (guardrails) {
-    userPrompt += `--- CRITICAL WRITING GUARDRAILS ---\nYou MUST strictly adhere to the following rules while writing this chapter:\n\nCRAFT GUIDELINES:\n${guardrails.craft}\n\nBANNED WORDS (DO NOT USE THESE WORDS/PHRASES):\n${guardrails.antiSlop}\n\nANTI-PATTERNS (AVOID THESE STRUCTURES):\n${guardrails.antiPatterns}\n\n---------------------------------------\n\n`;
+    userPrompt += `--- CRITICAL WRITING GUARDRAILS ---\nCRAFT GUIDELINES:\n${guardrails.craft}\n\nBANNED WORDS:\n${guardrails.antiSlop}\n\nANTI-PATTERNS:\n${guardrails.antiPatterns}\n\n---------------------------------------\n\n`;
   }
 
-  if (sampleProse && sampleProse.trim() !== '') {
-    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nYou MUST write this chapter to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
-  }
-
-  // Content Discipline
-  userPrompt += `--- CONTENT DISCIPLINE ---\n` +
-    `Only include plot events explicitly named in this chapter's outline summary, or direct, small-scale consequences of them. ` +
-    `Do not introduce new plot devices, discoveries, injuries, or escalations that aren't implied by the summary or established worldbuilding rules. ` +
-    `If you're unsure whether something is invention or a reasonable extrapolation, default to leaving it out.\n\n`;
-
-  // Instructions for beats only
-  userPrompt += `Write a sequential list of the specific beats (bullet points) you plan to cover in Chapter ${chapterNumber}: "${chapterDef.title}".\n\n` +
-    `Chapter Summary: ${chapterDef.summary}\n\n` +
+  userPrompt += `--- BEAT PLANNING REQUEST ---\n` +
+    `Generate a detailed, sequential numbered outline of 5 to 10 scene beats for Chapter ${chapterNumber}: "${chapterDef.title}".\n\n` +
+    `Chapter Summary: ${chapterDef.summary}\n` +
     `Overall Novel Synopsis: ${synopsis}\n\n` +
-    `Your beats list must strictly focus on events inside this chapter summary. Do NOT include any events from the Forward Boundary or the reserved locations.\n\n` +
-    `You MUST end your output with this exact confirmation statement:\n` +
-    `CONFIRM: none of these beats appear in the Forward Boundary list above. [yes/no]\n\n` +
-    `Return ONLY the bulleted list of beats and the confirmation statement. Do not write any prose, pleasantries, or wrapping markdown blocks. Begin immediately.`;
+    `RULES FOR BEATS:\n` +
+    `1. Each beat should be 1-2 concrete, action-oriented sentences describing specifically what happens, who speaks, what is revealed, or how the scene environment shifts.\n` +
+    `2. Stay strictly within this chapter's summary events. Do not advance plot events from future chapters.\n` +
+    `3. Prioritize physical grounding, character interaction, and dramatic tension.\n` +
+    `4. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`;
 
   const messages: Message[] = [
     { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.6, undefined, provider);
+  return generateChatCompletion(apiUrl, model, messages, 0.6, undefined, provider, undefined, undefined, apiKey);
 }
 
 export async function generateChapter(
@@ -596,7 +593,10 @@ export async function generateChapter(
   storySoFar?: string,
   sampleProse?: string,
   reservedLocations?: string,
-  approvedBeats?: string
+  approvedBeats?: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+  apiKey?: string
 ) {
   const chapterDef = outline.find(c => c.chapterNumber === chapterNumber);
   if (!chapterDef) throw new Error("Chapter not found in outline");
@@ -714,7 +714,7 @@ export async function generateChapter(
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.85, undefined, provider);
+  return generateChatCompletion(apiUrl, model, messages, 0.85, undefined, provider, signal, timeoutMs, apiKey);
 }
 
 export async function generateInlineEdit(
@@ -729,7 +729,8 @@ export async function generateInlineEdit(
   characters: any[],
   provider?: string,
   seriesContext?: SeriesContext,
-  storySoFar?: string
+  storySoFar?: string,
+  apiKey?: string
 ) {
   let userPrompt = '';
   const seriesString = buildSeriesContextString(seriesContext);
@@ -777,7 +778,7 @@ export async function generateInlineEdit(
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider);
+  return generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
 }
 
 export async function generateStorySoFarUpdate(
@@ -786,7 +787,9 @@ export async function generateStorySoFarUpdate(
   systemPrompt: string,
   currentStorySoFar: string,
   newChapterContent: string,
-  provider?: string
+  provider?: string,
+  seriesContext?: SeriesContext,
+  apiKey?: string
 ) {
   const userPrompt = `I have just written a new chapter for my novel. I need you to update the "Story So Far" tracking document.
 
@@ -807,7 +810,7 @@ Return ONLY the updated bulleted list. Do not include any pleasantries or markdo
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.5, undefined, provider);
+  return generateChatCompletion(apiUrl, model, messages, 0.5, undefined, provider, undefined, undefined, apiKey);
 }
 
 export async function generateManuscriptReport(
@@ -822,7 +825,8 @@ export async function generateManuscriptReport(
   genre?: string,
   antiSlop?: string,
   signal?: AbortSignal,
-  timeoutMs?: number
+  timeoutMs?: number,
+  apiKey?: string
 ): Promise<string> {
   let userPrompt = '';
   
@@ -858,54 +862,48 @@ export async function generateManuscriptReport(
   let toolInstruction = '';
   switch(toolType) {
       case 'readability':
-          toolInstruction = 'Analyze the reading level, flow, sentence variety, and word choice. Suggest specific ways to improve readability.';
+          toolInstruction = 'Analyze text flow, sentence length variety, awkward phrasing, and reading friction. Provide concrete suggestions.';
           break;
       case 'pacing':
-          toolInstruction = 'Analyze the narrative pacing. Identify scenes that drag or feel rushed. Suggest edits to improve the speed and rhythm of the story.';
+          toolInstruction = 'Identify scenes that drag or feel rushed. Assess story beats, momentum, scene transitions, and narrative rhythm.';
           break;
       case 'dialogue':
-          toolInstruction = 'Analyze the balance between dialogue and narrative/action. Identify overly long monologues or "white room" syndrome (dialogue without grounding action).';
+          toolInstruction = 'Evaluate natural speech patterns, distinct character voices, subtext, action beats between lines, and monologue dumps.';
           break;
       case 'cliches':
-          toolInstruction = 'Identify any overused tropes, cliches, or repetitive AI-like phrasing (comparing against the Anti-Slop list if provided). Suggest fresh, original alternatives.';
+          toolInstruction = 'Flag overused tropes, formulaic descriptions, purple prose, melodramatic lines, and conventional metaphors.';
           break;
       case 'aiIsms':
-          toolInstruction = 'Identify and correct repetitive, formulaic AI writing patterns ("AI-isms"). Specifically highlight and rewrite:\n' +
-                            '1. The "not X, not Y, but Z" structural trope (e.g. "not with fear, not with anger, but with resolve").\n' +
-                            '2. Double sensory/scent descriptors (e.g. "he smelled of leather and ozone", "scents of pine and old rain").\n' +
-                            '3. Excessive or unnecessary em-dashes (—) used as lazy clause separators.\n' +
-                            '4. General AI tropes, sentence structures, and banned words from the anti-slop list.\n' +
-                            'Suggest natural, human-like rewrites that vary sentence structure.';
+          toolInstruction = 'Search for and flag common AI generation patterns (e.g., "testament to", "tapestry", "shiver down spine", overly balanced sentence structures, rhetorical closing questions, therapeutic jargon, anti-slop banned words).';
           break;
       case 'repetitiveness':
-          toolInstruction = 'Identify any repeated reveals, character descriptions, or redundant facts across the chapters.';
+          toolInstruction = 'Identify repeated words, redundant phrases, lingering crutch descriptions, and circular thoughts across chapters.';
           break;
       case 'inconsistencies':
-          toolInstruction = 'Check for internal inconsistencies within the manuscript itself across chapters, including character physical descriptions, names, timeline breaks, plot holes, character logic/knowledge contradictions, setting details, and narrative continuity. CRITICAL INSTRUCTION: Analyze ONLY the manuscript text provided below. Do NOT reference, invent, or check against any external "Story So Far" or summary. Base all consistency findings strictly on contradictions found within and between the provided manuscript chapters.';
+          toolInstruction = 'Check continuity across chapters: character names, physical descriptions, timelines, spatial geography, and plot logic contradictions.';
           break;
       case 'grammar':
-          toolInstruction = 'Check for spelling, grammar, punctuation errors, and awkward phrasing.';
+          toolInstruction = 'Check mechanics, punctuation, comma splices, dialogue attribution formatting, tense consistency, and typos.';
           break;
       case 'betaReader':
-          toolInstruction = `Act as a beta reader matching the target audience for a ${genre || 'fiction'} novel. Provide overall reader feedback and critique. Highlight specific scenes, paragraphs, or character actions where the reader is likely to lose interest, get bored, feel disconnected, or stop reading entirely. Explain why these issues occur and how they affect reader engagement.`;
+          toolInstruction = 'Provide high-level reader feedback: emotional resonance, engagement highs/lows, character likability, stakes, and page-turner factor.';
           break;
       case 'proseMatch':
-          toolInstruction = 'Compare the manuscript chapters against the Style Reference (Sample Prose). Analyze how well the manuscript matches the tone, style, sentence length/variation, vocabulary, pacing, and overall voice of the sample prose. Identify areas that deviate from the sample prose style, and suggest specific edits (rewrites) to bring the manuscript in alignment with the style reference.';
+          toolInstruction = 'Evaluate how closely this manuscript matches the voice, style, rhythm, vocabulary, and pacing of the provided Sample Prose reference. Highlight discrepancies and provide specific guidance to bring the prose into alignment.';
           break;
       case 'showTell':
-          toolInstruction = 'Identify instances of "telling" instead of "showing" (where character emotions, internal states, or traits are explicitly stated rather than demonstrated through physical action, body language, sensory detail, and dialogue). Highlight specific passages where telling reduces immersion or emotional impact, and provide vivid, evocative rewrites that show the scene instead.';
+          toolInstruction = 'Identify instances of telling where sensory detail and character action should show the emotion or atmosphere instead. Flag emotional summaries, ungrounded abstractions, and missed sensory opportunities.';
           break;
       case 'characterVoice':
-          toolInstruction = 'Analyze the manuscript chapters against the provided Character Profiles. Evaluate each character\'s dialogue, speech patterns, tone, vocabulary, mannerisms, physical actions, emotional reactions, and core motivations to ensure they strictly align with their defined character profile (distinct features, background, flaws, wants, needs, and lies). Highlight any out-of-character behavior, dialogue that feels unnatural or inconsistent with their background, or instances where character voices blend together and sound identical.';
+          toolInstruction = 'Evaluate each character\'s dialogue and interiority against their provided Character Profiles. Check whether speech patterns, vocabulary, personality traits, and core motivations match their defined identities consistently across all chapters.';
           break;
       case 'full':
-          toolInstruction = 'Provide a comprehensive developmental and line-editing analysis covering all aspects: pacing, readability, dialogue, character voice consistency (against Character Profiles), cliches, telling vs. showing, inconsistencies, and grammar.' +
-                            (project.sampleProse ? ' Also analyze style alignment against the Style Reference (Sample Prose) and identify where the writing deviates from it.' : '');
+          toolInstruction = 'Provide a comprehensive developmental and line edit report covering pacing, dialogue, character voice consistency, prose style, cliches, AI-isms, and grammar.';
           break;
   }
 
-  userPrompt += `Perform the following analysis on the manuscript: ${toolInstruction}\n\n`;
-  userPrompt += `Write a detailed, comprehensive markdown-formatted editorial report. Use clear section headings, bullet points, and specific paragraph examples from the text. Return ONLY the markdown report text. Do not wrap it in JSON.`;
+  userPrompt += `Focus area: ${toolInstruction}\n\n`;
+  userPrompt += `Provide a clear, structured editorial feedback report formatted with Markdown headers and bullet points. Include specific quotes from the manuscript and actionable revision advice.`;
 
   const editorSystemPrompt = `You are an expert developmental book editor and copyeditor analyzing a manuscript for a ${genre || 'fiction'} novel.`;
 
@@ -914,7 +912,7 @@ export async function generateManuscriptReport(
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, signal, timeoutMs);
+  return generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, signal, timeoutMs, apiKey);
 }
 
 export async function generateEditsFromReport(
@@ -925,7 +923,8 @@ export async function generateEditsFromReport(
   reportMarkdown: string,
   provider?: string,
   signal?: AbortSignal,
-  timeoutMs?: number
+  timeoutMs?: number,
+  apiKey?: string
 ): Promise<{ chapterNumber: number; originalText: string; newText: string; explanation: string }[]> {
   let userPrompt = `--- MANUSCRIPT CHAPTERS ---\n`;
   for (const ch of chapters) {
@@ -947,7 +946,7 @@ export async function generateEditsFromReport(
     { role: 'user', content: userPrompt }
   ];
 
-  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, signal, timeoutMs);
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, signal, timeoutMs, apiKey);
   
   try {
     const parsed = parseJSONWithRepair(response);
@@ -972,7 +971,8 @@ export async function generateDirectLineEdits(
   genre?: string,
   antiSlop?: string,
   signal?: AbortSignal,
-  timeoutMs?: number
+  timeoutMs?: number,
+  apiKey?: string
 ): Promise<{ chapterNumber: number; originalText: string; newText: string; explanation: string }[]> {
   let userPrompt = '';
   
@@ -1059,7 +1059,7 @@ export async function generateDirectLineEdits(
     { role: 'user', content: userPrompt }
   ];
 
-  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, signal, timeoutMs);
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, signal, timeoutMs, apiKey);
 
   try {
     const parsed = parseJSONWithRepair(response);
@@ -1084,10 +1084,11 @@ export async function analyzeManuscript(
   genre?: string,
   antiSlop?: string,
   signal?: AbortSignal,
-  timeoutMs?: number
+  timeoutMs?: number,
+  apiKey?: string
 ) {
   const report = await generateManuscriptReport(
-    apiUrl, model, systemPrompt, project, chapters, toolType, provider, seriesContext, genre, antiSlop, signal, timeoutMs
+    apiUrl, model, systemPrompt, project, chapters, toolType, provider, seriesContext, genre, antiSlop, signal, timeoutMs, apiKey
   );
   return { report, suggestedEdits: [] };
 }

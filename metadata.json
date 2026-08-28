@@ -1,5 +1,5 @@
 {
-  "name": "AutoNovel UI",
+  "name": "DraftSuite",
   "description": "Mac desktop style UI for local inference novel generation pipelines",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

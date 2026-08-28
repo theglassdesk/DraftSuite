@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useStore, AppState } from '@/lib/store';
-import { X, Download, Upload, Monitor, CheckCircle, Terminal } from 'lucide-react';
+import { X, Download, Upload, Monitor, CheckCircle, Terminal, Key, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { state, updateSettings, importState, getCurrentProject } = useStore();
@@ -15,6 +15,20 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const [loadingEditing, setLoadingEditing] = useState(false);
   const [isElectron, setIsElectron] = useState(() => typeof window !== 'undefined' && Boolean(window.electronAPI));
   const [platformName, setPlatformName] = useState('Web Browser');
+  const [showKeys, setShowKeys] = useState<{ gemini?: boolean; anthropic?: boolean; openai?: boolean; openrouter?: boolean }>({});
+
+  const toggleShowKey = (provider: 'gemini' | 'anthropic' | 'openai' | 'openrouter') => {
+    setShowKeys(prev => ({ ...prev, [provider]: !prev[provider] }));
+  };
+
+  const handleKeyChange = (provider: 'gemini' | 'anthropic' | 'openai' | 'openrouter', value: string) => {
+    updateSettings({
+      apiKeys: {
+        ...state.settings.apiKeys,
+        [provider]: value.trim()
+      }
+    });
+  };
 
   useEffect(() => {
     async function loadPlatformDetails() {
@@ -38,7 +52,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     async function fetchModels() {
       setLoadingDrafting(true);
       try {
-        const res = await fetch(`/api/models?provider=${state.settings.draftingProvider}`);
+        const apiKey = state.settings.apiKeys?.[state.settings.draftingProvider as keyof typeof state.settings.apiKeys] || '';
+        const res = await fetch(`/api/models?provider=${state.settings.draftingProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
         const data = await res.json();
         if (data.data) setDraftingModels(data.data);
       } catch (e) {
@@ -48,13 +63,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       }
     }
     fetchModels();
-  }, [state.settings.draftingProvider]);
+  }, [state.settings.draftingProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   useEffect(() => {
     async function fetchModels() {
       setLoadingChat(true);
       try {
-        const res = await fetch(`/api/models?provider=${state.settings.chatProvider}`);
+        const apiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
+        const res = await fetch(`/api/models?provider=${state.settings.chatProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
         const data = await res.json();
         if (data.data) setChatModels(data.data);
       } catch (e) {
@@ -64,13 +80,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       }
     }
     fetchModels();
-  }, [state.settings.chatProvider]);
+  }, [state.settings.chatProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   useEffect(() => {
     async function fetchModels() {
       setLoadingEditing(true);
       try {
-        const res = await fetch(`/api/models?provider=${state.settings.editingProvider}`);
+        const apiKey = state.settings.apiKeys?.[state.settings.editingProvider as keyof typeof state.settings.apiKeys] || '';
+        const res = await fetch(`/api/models?provider=${state.settings.editingProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
         const data = await res.json();
         if (data.data) setEditingModels(data.data);
       } catch (e) {
@@ -80,7 +97,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       }
     }
     fetchModels();
-  }, [state.settings.editingProvider]);
+  }, [state.settings.editingProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   const handleExport = async () => {
     const dateStr = new Date().toISOString().split('T')[0];
@@ -164,6 +181,133 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="p-4 space-y-6 overflow-y-auto custom-scrollbar flex-1">
+
+          {/* Section: API Keys */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                <Key size={13} className="text-indigo-500" /> AI Provider API Keys
+              </h3>
+              <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                <ShieldCheck size={12} className="text-emerald-500" /> Stored locally in your app
+              </span>
+            </div>
+
+            <p className="text-xs text-gray-500">
+              Enter your API keys below to use cloud AI models directly without needing to configure or edit <code className="bg-slate-100 px-1 py-0.5 rounded text-indigo-700 font-mono text-[11px]">.env</code> files. Keys added here take precedence over environment variables.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Google Gemini */}
+              <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">Google Gemini API Key</label>
+                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.gemini ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                    {state.settings.apiKeys?.gemini ? 'Configured' : 'Fallback to .env'}
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showKeys.gemini ? "text" : "password"}
+                    value={state.settings.apiKeys?.gemini || ''}
+                    onChange={(e) => handleKeyChange('gemini', e.target.value)}
+                    placeholder="AIzaSy..."
+                    className="w-full pr-8 pl-2.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => toggleShowKey('gemini')}
+                    className="absolute right-2 text-slate-400 hover:text-slate-600 transition-colors"
+                    title={showKeys.gemini ? "Hide Key" : "Show Key"}
+                  >
+                    {showKeys.gemini ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Anthropic */}
+              <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">Anthropic Claude API Key</label>
+                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.anthropic ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                    {state.settings.apiKeys?.anthropic ? 'Configured' : 'Fallback to .env'}
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showKeys.anthropic ? "text" : "password"}
+                    value={state.settings.apiKeys?.anthropic || ''}
+                    onChange={(e) => handleKeyChange('anthropic', e.target.value)}
+                    placeholder="sk-ant-api..."
+                    className="w-full pr-8 pl-2.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => toggleShowKey('anthropic')}
+                    className="absolute right-2 text-slate-400 hover:text-slate-600 transition-colors"
+                    title={showKeys.anthropic ? "Hide Key" : "Show Key"}
+                  >
+                    {showKeys.anthropic ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* OpenAI */}
+              <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">OpenAI API Key</label>
+                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.openai ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                    {state.settings.apiKeys?.openai ? 'Configured' : 'Fallback to .env'}
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showKeys.openai ? "text" : "password"}
+                    value={state.settings.apiKeys?.openai || ''}
+                    onChange={(e) => handleKeyChange('openai', e.target.value)}
+                    placeholder="sk-..."
+                    className="w-full pr-8 pl-2.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => toggleShowKey('openai')}
+                    className="absolute right-2 text-slate-400 hover:text-slate-600 transition-colors"
+                    title={showKeys.openai ? "Hide Key" : "Show Key"}
+                  >
+                    {showKeys.openai ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                </div>
+              </div>
+
+              {/* OpenRouter */}
+              <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">OpenRouter API Key</label>
+                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.openrouter ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                    {state.settings.apiKeys?.openrouter ? 'Configured' : 'Fallback to .env'}
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showKeys.openrouter ? "text" : "password"}
+                    value={state.settings.apiKeys?.openrouter || ''}
+                    onChange={(e) => handleKeyChange('openrouter', e.target.value)}
+                    placeholder="sk-or-v1-..."
+                    className="w-full pr-8 pl-2.5 py-1.5 bg-white border border-gray-200 rounded text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => toggleShowKey('openrouter')}
+                    className="absolute right-2 text-slate-400 hover:text-slate-600 transition-colors"
+                    title={showKeys.openrouter ? "Hide Key" : "Show Key"}
+                  >
+                    {showKeys.openrouter ? <EyeOff size={13} /> : <Eye size={13} />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {/* Section: Data Management */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Data Management</h3>
@@ -219,7 +363,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               </div>
 
               <div className="text-xs text-slate-600 space-y-1">
-                <p>AutoNovel includes full cross-platform Electron support for macOS, Windows, and Linux with native dialogs and shortcuts.</p>
+                <p>DraftSuite includes full cross-platform Electron support for macOS, Windows, and Linux with native dialogs and shortcuts.</p>
               </div>
 
               <div className="bg-slate-900 text-slate-100 rounded-md p-2.5 font-mono text-[11px] space-y-1.5 overflow-x-auto">
@@ -250,6 +394,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                     let defaultModel = state.settings.draftingModel;
                     if (newProvider === 'gemini') defaultModel = 'gemini-2.5-flash';
                     if (newProvider === 'anthropic') defaultModel = 'claude-3-5-sonnet-20241022';
+                    if (newProvider === 'openai') defaultModel = 'gpt-4o';
                     if (newProvider === 'openrouter') defaultModel = 'google/gemma-4-31b-it:free';
                     if (newProvider === 'local') defaultModel = 'local-model';
 
@@ -259,10 +404,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 >
                   <option value="gemini">Google Gemini</option>
                   <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="openai">OpenAI (ChatGPT)</option>
                   <option value="openrouter">OpenRouter</option>
                   <option value="local">Local Inference (LM Studio, Ollama, etc.)</option>
                 </select>
-                <p className="text-[11px] text-gray-500 mt-1">Ensure you have the correct API keys in your `.env` file for cloud providers.</p>
+                <p className="text-[11px] text-gray-500 mt-1">Configure your API keys above or in your <code className="font-mono text-[10px]">.env</code> file for cloud providers.</p>
               </div>
 
               {state.settings.draftingProvider === 'local' && (
@@ -325,6 +471,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                     let defaultModel = state.settings.chatModel;
                     if (newProvider === 'gemini') defaultModel = 'gemini-2.5-flash';
                     if (newProvider === 'anthropic') defaultModel = 'claude-3-5-sonnet-20241022';
+                    if (newProvider === 'openai') defaultModel = 'gpt-4o';
                     if (newProvider === 'openrouter') defaultModel = 'google/gemma-4-31b-it:free';
                     if (newProvider === 'local') defaultModel = 'local-model';
 
@@ -334,6 +481,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 >
                   <option value="gemini">Google Gemini</option>
                   <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="openai">OpenAI (ChatGPT)</option>
                   <option value="openrouter">OpenRouter</option>
                   <option value="local">Local Inference (LM Studio, Ollama, etc.)</option>
                 </select>
@@ -387,6 +535,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                     let defaultModel = state.settings.editingModel;
                     if (newProvider === 'gemini') defaultModel = 'gemini-2.5-flash';
                     if (newProvider === 'anthropic') defaultModel = 'claude-3-5-sonnet-20241022';
+                    if (newProvider === 'openai') defaultModel = 'gpt-4o';
                     if (newProvider === 'openrouter') defaultModel = 'google/gemma-4-31b-it:free';
                     if (newProvider === 'local') defaultModel = 'local-model';
 
@@ -396,6 +545,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 >
                   <option value="gemini">Google Gemini</option>
                   <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="openai">OpenAI (ChatGPT)</option>
                   <option value="openrouter">OpenRouter</option>
                   <option value="local">Local Inference (LM Studio, Ollama, etc.)</option>
                 </select>

@@ -1,6 +1,6 @@
-# AutoNovel UI
+# DraftSuite
 
-AutoNovel UI is a streamlined desktop-style interface for local and cloud novel generation pipelines. It enables authors to construct commercial-grade fiction from premise to final prose by managing outlines, worldbuilding bibles, character files, and chapter drafts, with robust guardrails to prevent "AI slop."
+DraftSuite is a streamlined desktop-style interface for local and cloud novel generation pipelines. It enables authors to construct commercial-grade fiction from premise to final prose by managing outlines, worldbuilding bibles, character files, and chapter drafts, with robust guardrails to prevent "AI slop."
 
 ---
 
@@ -14,20 +14,6 @@ AutoNovel UI is a streamlined desktop-style interface for local and cloud novel 
 
 ## Core Features & Workflow
 
-The application divides the creative process into three distinct tabs: **Foundation**, **Drafting**, and **Editing**.
-
-### 1. The Foundation Tab
-The Foundation tab is the "story bible" where you establish the core facts and guidelines for your project.
-
-* **Book Settings**:
-  * **System Prompt Override**: Provide customized direction for the drafting model.
-  * **Story So Far / Established Facts**: Maintain a running list of lore, facts, and events already shown to the reader. The engine refers to this to avoid repeating reveals or re-introducing characters.
-  * **Reserved Locations / Objects**: Declare specific elements locked until future chapters (e.g. *"the Relay Core chamber"*). This keeps the model from rushing ahead geographically.
-  * **Sample Prose (Style DNA)**: Paste a sample of your writing style, voice register, and pacing metrics to serve as the prose standard.
-* **Core Development**:
-  * **Premise**: Generate a synopsis.
-  * **Characters**: Automatically build out 8-10 characters (including protagonistic details, want/need, core lies, and physical descriptions).
-  * **Outline**: Build or expand a complete chapter outline table with POV tracking (supporting Dual-POV alternating structures).
 
 ![Foundation Tab](docs/images/foundatioin-tab.png)
 

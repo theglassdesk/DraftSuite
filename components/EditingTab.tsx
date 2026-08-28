@@ -452,6 +452,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
     try {
       const endpointURL = state.settings.editingProvider === 'local' ? state.settings.apiUrl : '/api';
       const timeoutMs = (state.settings.requestTimeoutMinutes || 5) * 60 * 1000;
+      const editingApiKey = state.settings.apiKeys?.[state.settings.editingProvider as keyof typeof state.settings.apiKeys] || '';
 
       const rawEdits = await generateDirectLineEdits(
         endpointURL,
@@ -465,7 +466,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         project.genre,
         state.settings.antiSlop,
         controller.signal,
-        timeoutMs
+        timeoutMs,
+        editingApiKey
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({
@@ -526,6 +528,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
     setLoading(true);
 
     let reportContent = '';
+    const editingApiKey = state.settings.apiKeys?.[state.settings.editingProvider as keyof typeof state.settings.apiKeys] || '';
     try {
       const endpointURL = state.settings.editingProvider === 'local' ? state.settings.apiUrl : '/api';
       const timeoutMs = (state.settings.requestTimeoutMinutes || 5) * 60 * 1000;
@@ -542,7 +545,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         project.genre,
         state.settings.antiSlop,
         controller.signal,
-        timeoutMs
+        timeoutMs,
+        editingApiKey
       );
 
       setReport(reportContent);
@@ -572,7 +576,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         reportContent,
         state.settings.editingProvider,
         controller.signal,
-        timeoutMs
+        timeoutMs,
+        editingApiKey
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({
@@ -634,6 +639,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
     try {
       const endpointURL = state.settings.editingProvider === 'local' ? state.settings.apiUrl : '/api';
       const timeoutMs = (state.settings.requestTimeoutMinutes || 5) * 60 * 1000;
+      const editingApiKey = state.settings.apiKeys?.[state.settings.editingProvider as keyof typeof state.settings.apiKeys] || '';
 
       const reportContent = await generateManuscriptReport(
         endpointURL,
@@ -647,7 +653,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         project.genre,
         state.settings.antiSlop,
         controller.signal,
-        timeoutMs
+        timeoutMs,
+        editingApiKey
       );
 
       setReport(reportContent);
@@ -684,6 +691,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
     try {
       const endpointURL = state.settings.editingProvider === 'local' ? state.settings.apiUrl : '/api';
       const timeoutMs = (state.settings.requestTimeoutMinutes || 5) * 60 * 1000;
+      const editingApiKey = state.settings.apiKeys?.[state.settings.editingProvider as keyof typeof state.settings.apiKeys] || '';
 
       const rawEdits = await generateEditsFromReport(
         endpointURL,
@@ -693,7 +701,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         report,
         state.settings.editingProvider,
         controller.signal,
-        timeoutMs
+        timeoutMs,
+        editingApiKey
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({

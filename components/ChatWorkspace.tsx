@@ -338,7 +338,8 @@ export function ChatWorkspace() {
     async function fetchModels() {
       setLoadingModels(true);
       try {
-        const res = await fetch(`/api/models?provider=${state.settings.chatProvider}`);
+        const apiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
+        const res = await fetch(`/api/models?provider=${state.settings.chatProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
         const data = await res.json();
         if (data.data) {
           setAvailableModels(data.data);
@@ -350,7 +351,7 @@ export function ChatWorkspace() {
       }
     }
     fetchModels();
-  }, [state.settings.chatProvider]);
+  }, [state.settings.chatProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   const [selectedModel, setSelectedModel] = useState(state.settings.chatModel || '');
   const currentModel = selectedModel || state.settings.chatModel || '';
@@ -461,6 +462,8 @@ export function ChatWorkspace() {
         ...newMessages
       ];
 
+      const chatApiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
+
       const response = await generateChatCompletion(
         endpointURL,
         currentModel,
@@ -468,7 +471,9 @@ export function ChatWorkspace() {
         0.7,
         undefined,
         state.settings.chatProvider,
-        controller.signal
+        controller.signal,
+        undefined,
+        chatApiKey
       );
 
       updateChatSession(currentSession.id, { messages: [
@@ -592,35 +597,37 @@ export function ChatWorkspace() {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-transparent overflow-hidden relative">
-      {messages.length > 0 && (
-        <div className="absolute top-2.5 right-6 flex items-center gap-2 z-10">
-          <button onClick={handleCopyChat} className="p-1.5 px-2.5 bg-white/80 backdrop-blur-sm border border-white/60 text-slate-600 hover:bg-white text-xs font-medium rounded-lg shadow-sm transition-all flex items-center gap-1.5" title="Copy Chat">
-            {copied ? (
-              <>
-                <Check size={14} className="text-emerald-500" />
-                <span className="text-emerald-600 font-semibold">Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy size={14} /> Copy
-              </>
-            )}
-          </button>
-          <button onClick={handleDownloadChat} className="p-1.5 px-2.5 bg-white/80 backdrop-blur-sm border border-white/60 text-slate-600 hover:bg-white text-xs font-medium rounded-lg shadow-sm transition-all flex items-center gap-1.5" title="Download Chat">
-            <Download size={14} /> Download
-          </button>
-          <button onClick={handleClearChat} className="p-1.5 px-2.5 bg-white/80 backdrop-blur-sm border border-red-100 text-red-500 hover:bg-red-50 hover:border-red-200 text-xs font-medium rounded-lg shadow-sm transition-all flex items-center gap-1.5" title="Clear Chat">
-            <Trash2 size={14} /> Clear
-          </button>
-        </div>
-      )}
+      <div className="h-10 w-full shrink-0 app-drag-region flex items-center justify-end px-6">
+        {messages.length > 0 && (
+          <div className="flex items-center gap-2 z-10 app-no-drag">
+            <button onClick={handleCopyChat} className="p-1.5 px-2.5 bg-white/80 backdrop-blur-sm border border-white/60 text-slate-600 hover:bg-white text-xs font-medium rounded-lg shadow-sm transition-all flex items-center gap-1.5 app-no-drag" title="Copy Chat">
+              {copied ? (
+                <>
+                  <Check size={14} className="text-emerald-500" />
+                  <span className="text-emerald-600 font-semibold">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy size={14} /> Copy
+                </>
+              )}
+            </button>
+            <button onClick={handleDownloadChat} className="p-1.5 px-2.5 bg-white/80 backdrop-blur-sm border border-white/60 text-slate-600 hover:bg-white text-xs font-medium rounded-lg shadow-sm transition-all flex items-center gap-1.5 app-no-drag" title="Download Chat">
+              <Download size={14} /> Download
+            </button>
+            <button onClick={handleClearChat} className="p-1.5 px-2.5 bg-white/80 backdrop-blur-sm border border-red-100 text-red-500 hover:bg-red-50 hover:border-red-200 text-xs font-medium rounded-lg shadow-sm transition-all flex items-center gap-1.5 app-no-drag" title="Clear Chat">
+              <Trash2 size={14} /> Clear
+            </button>
+          </div>
+        )}
+      </div>
 
       {messages.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8">
           <h2 className="text-4xl font-semibold text-slate-800 tracking-tight mb-8">Ask away!</h2>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto px-6 pb-6 pt-14 space-y-6 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto px-6 pb-6 pt-2 space-y-6 custom-scrollbar">
           {messages.map((msg, i) => (
             <div key={i} className={`flex gap-4 max-w-3xl mx-auto ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               {msg.role === 'assistant' && (

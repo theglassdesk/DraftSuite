@@ -1,1 +1,17 @@
 @import "tailwindcss";
+
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Hide Next.js dev overlay indicator badge */
+nextjs-portal {
+  display: none !important;
+}
+
+
+

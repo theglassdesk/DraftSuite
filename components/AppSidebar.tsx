@@ -38,35 +38,15 @@ export function AppSidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
 
   return (
     <div className="w-64 bg-slate-900/10 backdrop-blur-md border-r border-white/20 flex flex-col h-full overflow-hidden select-none">
-      {/* Mac window traffic light spacer */}
-      <div className="h-14 flex items-center px-4 gap-2 border-b border-transparent">
-        <button
-          onClick={() => {
-            if (typeof window !== 'undefined' && window.electronAPI?.closeWindow) {
-              window.electronAPI.closeWindow();
-            }
-          }}
-          className="w-3 h-3 rounded-full bg-red-400 border border-red-500/20 hover:opacity-80 active:scale-95 transition-transform"
-          title="Close Window"
-        />
-        <button
-          onClick={() => {
-            if (typeof window !== 'undefined' && window.electronAPI?.minimizeWindow) {
-              window.electronAPI.minimizeWindow();
-            }
-          }}
-          className="w-3 h-3 rounded-full bg-amber-400 border border-amber-500/20 hover:opacity-80 active:scale-95 transition-transform"
-          title="Minimize Window"
-        />
-        <button
-          onClick={() => {
-            if (typeof window !== 'undefined' && window.electronAPI?.maximizeWindow) {
-              window.electronAPI.maximizeWindow();
-            }
-          }}
-          className="w-3 h-3 rounded-full bg-green-400 border border-green-500/20 hover:opacity-80 active:scale-95 transition-transform"
-          title="Maximize Window"
-        />
+      {/* App Header */}
+      <div className="h-14 flex items-center px-4 gap-2.5 border-b border-white/10 app-drag-region">
+        <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0 shadow-xs border border-purple-500/20">
+          <img src="/logo.png" alt="DraftSuite Logo" className="w-full h-full object-cover rounded-lg" />
+        </div>
+        <div className="flex flex-col min-w-0">
+          <span className="font-semibold text-sm text-slate-800 tracking-tight leading-tight truncate">DraftSuite</span>
+          <span className="text-[10px] text-slate-500 font-medium tracking-wide uppercase truncate">Workspace</span>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-4 space-y-6">

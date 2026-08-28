@@ -1,5 +1,6 @@
 {
-  "name": "ai-studio-applet",
+  "name": "draftsuite",
+  "productName": "DraftSuite",
   "version": "0.1.0",
   "private": true,
   "main": "electron/main.js",
