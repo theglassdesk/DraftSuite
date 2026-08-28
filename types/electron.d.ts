@@ -1,0 +1,36 @@
+export interface ElectronAPI {
+  isElectron: boolean;
+  platform: 'darwin' | 'win32' | 'linux' | string;
+  getAppVersion: () => Promise<string>;
+  getPlatformInfo: () => Promise<{
+    platform: string;
+    arch: string;
+    version: string;
+    node: string;
+  }>;
+  showOpenDialog: (options?: {
+    title?: string;
+    filters?: Array<{ name: string; extensions: string[] }>;
+  }) => Promise<{ filePath: string; content: string; fileName: string } | null>;
+  showSaveDialog: (options?: {
+    title?: string;
+    defaultPath?: string;
+    filters?: Array<{ name: string; extensions: string[] }>;
+    content?: string;
+  }) => Promise<{ filePath: string; fileName: string } | null>;
+  readFile: (filePath: string) => Promise<string>;
+  writeFile: (filePath: string, data: string) => Promise<boolean>;
+  openExternal: (url: string) => Promise<void>;
+  showItemInFolder: (fullPath: string) => Promise<boolean>;
+  minimizeWindow: () => Promise<void>;
+  maximizeWindow: () => Promise<void>;
+  closeWindow: () => Promise<void>;
+  isMaximized: () => Promise<boolean>;
+  onMenuAction: (callback: (action: string, data?: any) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    electronAPI?: ElectronAPI;
+  }
+}
