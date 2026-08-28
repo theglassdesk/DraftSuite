@@ -112,8 +112,12 @@ function createMainWindow() {
   } else {
     startProductionServer();
     waitForServer(serverUrl, 15000)
-      .then(() => {
+      .then(async () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
+          try {
+            await mainWindow.webContents.session.clearCache();
+            await mainWindow.webContents.session.clearStorageData({ storages: ['cachestorage', 'serviceworkers'] });
+          } catch {}
           mainWindow.loadURL(serverUrl);
         }
       })
