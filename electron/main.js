@@ -2,11 +2,34 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const { fork } = require('child_process');
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const PORT = process.env.PORT || 3000;
 let mainWindow = null;
 let serverProcess = null;
+
+function startProductionServer() {
+  let standaloneServerPath = path.join(__dirname, '../.next/standalone/server.js');
+  if (standaloneServerPath.includes('app.asar')) {
+    standaloneServerPath = standaloneServerPath.replace('app.asar', 'app.asar.unpacked');
+  }
+  if (fs.existsSync(standaloneServerPath)) {
+    console.log('[Electron] Starting Next.js standalone server:', standaloneServerPath);
+    serverProcess = fork(standaloneServerPath, [], {
+      env: {
+        ...process.env,
+        PORT: PORT.toString(),
+        NODE_ENV: 'production',
+      },
+    });
+    serverProcess.on('error', (err) => {
+      console.error('[Electron] Standalone server process error:', err);
+    });
+  } else {
+    console.error('[Electron] Standalone server file not found at:', standaloneServerPath);
+  }
+}
 
 // Wait for Next.js web server to respond
 function waitForServer(url, timeoutMs = 30000) {
@@ -47,7 +70,7 @@ function createMainWindow() {
     title: 'DraftSuite',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 16, y: 16 },
+    trafficLightPosition: { x: 16, y: 8 },
     backgroundColor: '#f1f5f9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -72,8 +95,11 @@ function createMainWindow() {
 
   if (isDev) {
     waitForServer(serverUrl, 60000)
-      .then(() => {
+      .then(async () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
+          try {
+            await mainWindow.webContents.session.clearCache();
+          } catch {}
           mainWindow.loadURL(serverUrl);
         }
       })
@@ -84,14 +110,15 @@ function createMainWindow() {
         }
       });
   } else {
-    // In production, load the local Next.js server
-    waitForServer(serverUrl, 10000)
+    startProductionServer();
+    waitForServer(serverUrl, 15000)
       .then(() => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.loadURL(serverUrl);
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        console.error('Failed to start/connect to production server:', err);
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.loadURL(serverUrl);
         }

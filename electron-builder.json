@@ -8,10 +8,14 @@
   "icon": "build/icon.png",
   "files": [
     "electron/**/*",
-    "dist/**/*",
-    ".next/**/*",
+    ".next/standalone/**/*",
+    ".next/static/**/*",
     "public/**/*",
     "package.json"
+  ],
+  "asarUnpack": [
+    ".next/standalone/**/*",
+    ".next/static/**/*"
   ],
   "mac": {
     "icon": "build/icon.icns",

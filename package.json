@@ -13,10 +13,10 @@
     "electron": "electron electron/main.js",
     "electron:dev": "concurrently -k \"cross-env PORT=3000 next dev\" \"electron electron/main.js\"",
     "electron:pack": "electron-builder --dir",
-    "electron:build": "next build && electron-builder",
-    "electron:build:mac": "next build && electron-builder --mac",
-    "electron:build:win": "next build && electron-builder --win",
-    "electron:build:linux": "next build && electron-builder --linux"
+    "electron:build": "next build && mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ && electron-builder",
+    "electron:build:mac": "next build && mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ && electron-builder --mac",
+    "electron:build:win": "next build && mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ && electron-builder --win",
+    "electron:build:linux": "next build && mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/ && electron-builder --linux"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useStore, AppState } from '@/lib/store';
-import { X, Download, Upload, Monitor, CheckCircle, Terminal, Key, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { state, updateSettings, importState, getCurrentProject } = useStore();
@@ -343,40 +343,6 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <input type="file" accept=".json" className="hidden" onChange={handleImport} />
                 </label>
               )}
-            </div>
-          </div>
-
-          {/* Section: Desktop App (Electron) */}
-          <div className="space-y-4">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Cross-Platform Desktop App (Electron)</h3>
-
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Monitor size={16} className="text-indigo-600" />
-                  <span className="text-sm font-medium text-slate-800">Runtime Environment</span>
-                </div>
-                <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full ${isElectron ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>
-                  {isElectron && <CheckCircle size={12} />}
-                  {platformName}
-                </span>
-              </div>
-
-              <div className="text-xs text-slate-600 space-y-1">
-                <p>DraftSuite includes full cross-platform Electron support for macOS, Windows, and Linux with native dialogs and shortcuts.</p>
-              </div>
-
-              <div className="bg-slate-900 text-slate-100 rounded-md p-2.5 font-mono text-[11px] space-y-1.5 overflow-x-auto">
-                <div className="flex items-center gap-1.5 text-slate-400 font-sans text-xs border-b border-slate-800 pb-1">
-                  <Terminal size={12} /> Local Desktop Build Commands
-                </div>
-                <div className="text-slate-300"># Run desktop dev environment:</div>
-                <div className="text-emerald-400">npm run electron:dev</div>
-                <div className="text-slate-300 pt-1"># Package cross-platform installers:</div>
-                <div className="text-emerald-400">npm run electron:build:mac    # macOS (.dmg & .zip)</div>
-                <div className="text-emerald-400">npm run electron:build:win    # Windows (.exe & portable)</div>
-                <div className="text-emerald-400">npm run electron:build:linux  # Linux (.AppImage & .deb)</div>
-              </div>
             </div>
           </div>
 
