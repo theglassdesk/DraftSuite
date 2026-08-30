@@ -4,22 +4,39 @@ const fs = require('fs');
 const http = require('http');
 const { fork } = require('child_process');
 
+const net = require('net');
+
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const PORT = process.env.PORT || 3000;
 let mainWindow = null;
 let serverProcess = null;
 
-function startProductionServer() {
+function getAvailablePort(startingPort = 3000) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once('error', () => {
+      resolve(getAvailablePort(startingPort + 1));
+    });
+    server.once('listening', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+    server.listen(startingPort, '127.0.0.1');
+  });
+}
+
+function startProductionServer(port) {
   let standaloneServerPath = path.join(__dirname, '../.next/standalone/server.js');
   if (standaloneServerPath.includes('app.asar')) {
     standaloneServerPath = standaloneServerPath.replace('app.asar', 'app.asar.unpacked');
   }
   if (fs.existsSync(standaloneServerPath)) {
-    console.log('[Electron] Starting Next.js standalone server:', standaloneServerPath);
+    console.log(`[Electron] Starting Next.js standalone server on port ${port}:`, standaloneServerPath);
     serverProcess = fork(standaloneServerPath, [], {
       env: {
         ...process.env,
-        PORT: PORT.toString(),
+        PORT: port.toString(),
+        HOSTNAME: '127.0.0.1',
         NODE_ENV: 'production',
       },
     });
@@ -60,7 +77,7 @@ function waitForServer(url, timeoutMs = 30000) {
   });
 }
 
-function createMainWindow() {
+async function createMainWindow() {
   const iconPath = path.join(__dirname, '../public/icon.png');
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -80,7 +97,13 @@ function createMainWindow() {
     },
   });
 
-  const serverUrl = `http://localhost:${PORT}`;
+  let serverPort = PORT;
+  if (!isDev) {
+    serverPort = await getAvailablePort(3000);
+    startProductionServer(serverPort);
+  }
+
+  const serverUrl = `http://127.0.0.1:${serverPort}`;
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     console.error(`[Electron] Failed to load ${validatedURL}: ${errorDescription} (${errorCode})`);
@@ -93,41 +116,22 @@ function createMainWindow() {
     }
   });
 
-  if (isDev) {
-    waitForServer(serverUrl, 60000)
-      .then(async () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          try {
-            await mainWindow.webContents.session.clearCache();
-          } catch {}
-          mainWindow.loadURL(serverUrl);
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to connect to dev server:', err);
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.loadURL(serverUrl);
-        }
-      });
-  } else {
-    startProductionServer();
-    waitForServer(serverUrl, 15000)
-      .then(async () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          try {
-            await mainWindow.webContents.session.clearCache();
-            await mainWindow.webContents.session.clearStorageData({ storages: ['cachestorage', 'serviceworkers'] });
-          } catch {}
-          mainWindow.loadURL(serverUrl);
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to start/connect to production server:', err);
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.loadURL(serverUrl);
-        }
-      });
-  }
+  const timeoutMs = isDev ? 60000 : 25000;
+  waitForServer(serverUrl, timeoutMs)
+    .then(async () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try {
+          await mainWindow.webContents.session.clearCache();
+        } catch {}
+        mainWindow.loadURL(serverUrl);
+      }
+    })
+    .catch((err) => {
+      console.error('Failed to connect to server:', err);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.loadURL(serverUrl);
+      }
+    });
 
   // Open external links in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
