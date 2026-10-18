@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useStore, AppState } from '@/lib/store';
-import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw } from 'lucide-react';
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { state, updateSettings, importState, getCurrentProject } = useStore();
@@ -48,56 +48,83 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     loadPlatformDetails();
   }, []);
 
-  useEffect(() => {
-    async function fetchModels() {
-      setLoadingDrafting(true);
-      try {
-        const apiKey = state.settings.apiKeys?.[state.settings.draftingProvider as keyof typeof state.settings.apiKeys] || '';
-        const res = await fetch(`/api/models?provider=${state.settings.draftingProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
-        const data = await res.json();
-        if (data.data) setDraftingModels(data.data);
-      } catch (e) {
-        console.error("Failed to fetch drafting models", e);
-      } finally {
-        setLoadingDrafting(false);
+  const fetchDraftingModels = async () => {
+    setLoadingDrafting(true);
+    try {
+      const apiKey = state.settings.apiKeys?.[state.settings.draftingProvider as keyof typeof state.settings.apiKeys] || '';
+      const localUrlParam = state.settings.draftingProvider === 'local' ? `&apiUrl=${encodeURIComponent(state.settings.apiUrl || '')}` : '';
+      const res = await fetch(`/api/models?provider=${state.settings.draftingProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}${localUrlParam}`);
+      const data = await res.json();
+      if (data.data) {
+        setDraftingModels(data.data);
+        if (state.settings.draftingProvider === 'local' && data.data.length > 0 && data.data[0].id !== 'local-model') {
+          if (!state.settings.draftingModel || state.settings.draftingModel === 'local-model') {
+            updateSettings({ draftingModel: data.data[0].id });
+          }
+        }
       }
+    } catch (e) {
+      console.error("Failed to fetch drafting models", e);
+    } finally {
+      setLoadingDrafting(false);
     }
-    fetchModels();
-  }, [state.settings.draftingProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+  };
+
+  const fetchChatModels = async () => {
+    setLoadingChat(true);
+    try {
+      const apiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
+      const localUrlParam = state.settings.chatProvider === 'local' ? `&apiUrl=${encodeURIComponent(state.settings.apiUrl || '')}` : '';
+      const res = await fetch(`/api/models?provider=${state.settings.chatProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}${localUrlParam}`);
+      const data = await res.json();
+      if (data.data) {
+        setChatModels(data.data);
+        if (state.settings.chatProvider === 'local' && data.data.length > 0 && data.data[0].id !== 'local-model') {
+          if (!state.settings.chatModel || state.settings.chatModel === 'local-model') {
+            updateSettings({ chatModel: data.data[0].id });
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Failed to fetch chat models", e);
+    } finally {
+      setLoadingChat(false);
+    }
+  };
+
+  const fetchEditingModels = async () => {
+    setLoadingEditing(true);
+    try {
+      const apiKey = state.settings.apiKeys?.[state.settings.editingProvider as keyof typeof state.settings.apiKeys] || '';
+      const localUrlParam = state.settings.editingProvider === 'local' ? `&apiUrl=${encodeURIComponent(state.settings.apiUrl || '')}` : '';
+      const res = await fetch(`/api/models?provider=${state.settings.editingProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}${localUrlParam}`);
+      const data = await res.json();
+      if (data.data) {
+        setEditingModels(data.data);
+        if (state.settings.editingProvider === 'local' && data.data.length > 0 && data.data[0].id !== 'local-model') {
+          if (!state.settings.editingModel || state.settings.editingModel === 'local-model') {
+            updateSettings({ editingModel: data.data[0].id });
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Failed to fetch editing models", e);
+    } finally {
+      setLoadingEditing(false);
+    }
+  };
 
   useEffect(() => {
-    async function fetchModels() {
-      setLoadingChat(true);
-      try {
-        const apiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
-        const res = await fetch(`/api/models?provider=${state.settings.chatProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
-        const data = await res.json();
-        if (data.data) setChatModels(data.data);
-      } catch (e) {
-        console.error("Failed to fetch chat models", e);
-      } finally {
-        setLoadingChat(false);
-      }
-    }
-    fetchModels();
-  }, [state.settings.chatProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+    fetchDraftingModels();
+  }, [state.settings.draftingProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   useEffect(() => {
-    async function fetchModels() {
-      setLoadingEditing(true);
-      try {
-        const apiKey = state.settings.apiKeys?.[state.settings.editingProvider as keyof typeof state.settings.apiKeys] || '';
-        const res = await fetch(`/api/models?provider=${state.settings.editingProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
-        const data = await res.json();
-        if (data.data) setEditingModels(data.data);
-      } catch (e) {
-        console.error("Failed to fetch editing models", e);
-      } finally {
-        setLoadingEditing(false);
-      }
-    }
-    fetchModels();
-  }, [state.settings.editingProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+    fetchChatModels();
+  }, [state.settings.chatProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+
+  useEffect(() => {
+    fetchEditingModels();
+  }, [state.settings.editingProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   const handleExport = async () => {
     const dateStr = new Date().toISOString().split('T')[0];
@@ -379,30 +406,61 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
               {state.settings.draftingProvider === 'local' && (
                 <div className="pt-2 border-t border-gray-100">
-                  <label className="block text-xs font-semibold text-gray-500 mb-1">Local Inference API URL</label>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs font-semibold text-gray-500">Local Inference API URL</label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ apiUrl: 'http://127.0.0.1:11434/v1' })}
+                        className={`text-[10px] px-2 py-0.5 rounded transition ${state.settings.apiUrl.includes('11434') ? 'bg-blue-100 text-blue-700 font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      >
+                        Ollama (11434)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ apiUrl: 'http://127.0.0.1:1234/v1' })}
+                        className={`text-[10px] px-2 py-0.5 rounded transition ${state.settings.apiUrl.includes('1234') ? 'bg-blue-100 text-blue-700 font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      >
+                        LM Studio (1234)
+                      </button>
+                    </div>
+                  </div>
                   <input
                     type="text"
                     value={state.settings.apiUrl}
                     onChange={(e) => updateSettings({ apiUrl: e.target.value })}
-                    placeholder="http://127.0.0.1:1234/v1"
-                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    placeholder="http://127.0.0.1:11434/v1"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono text-xs"
                   />
-                  <p className="text-[11px] text-gray-400 mt-1">OpenAI-compatible endpoint (e.g. LM Studio: http://127.0.0.1:1234/v1)</p>
+                  <p className="text-[11px] text-gray-400 mt-1">OpenAI-compatible endpoint (e.g. Ollama: http://127.0.0.1:11434/v1, LM Studio: http://127.0.0.1:1234/v1)</p>
                 </div>
               )}
             </div>
 
             <div>
-              <label className="flex justify-between items-center text-xs font-semibold text-gray-500 mb-1">
-                <span>Model Name</span>
-                {loadingDrafting && <span className="text-[10px] text-indigo-400 animate-pulse">Fetching...</span>}
-              </label>
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-gray-500">Model Name</label>
+                <div className="flex items-center gap-2">
+                  {state.settings.draftingProvider === 'local' && (
+                    <button
+                      type="button"
+                      onClick={() => fetchDraftingModels()}
+                      title="Scan local server for models"
+                      className="text-[10px] text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium hover:underline"
+                    >
+                      <RotateCw size={11} className={loadingDrafting ? 'animate-spin' : ''} />
+                      Scan Local Models
+                    </button>
+                  )}
+                  {loadingDrafting && <span className="text-[10px] text-indigo-400 animate-pulse">Fetching...</span>}
+                </div>
+              </div>
               <input
                 type="text"
                 list="drafting-model-suggestions"
                 value={state.settings.draftingModel}
                 onChange={(e) => updateSettings({ draftingModel: e.target.value })}
-                placeholder="Model ID or Alias (e.g., gemini-2.5-flash)"
+                placeholder="Model ID or Alias (e.g., creative-writer:latest)"
                 className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
               <datalist id="drafting-model-suggestions">
@@ -410,6 +468,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <option key={m.id} value={m.id}>{m.label}</option>
                 ))}
               </datalist>
+              {state.settings.draftingProvider === 'local' && draftingModels.length > 0 && draftingModels[0].id !== 'local-model' && (
+                <p className="text-[11px] text-emerald-600 mt-1 flex items-center gap-1">
+                  ✓ Detected {draftingModels.length} local model{draftingModels.length > 1 ? 's' : ''}: {draftingModels.map(m => m.id).join(', ')}
+                </p>
+              )}
             </div>
             
             <div>
@@ -467,16 +530,29 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </div>
 
             <div>
-              <label className="flex justify-between items-center text-xs font-semibold text-gray-500 mb-1">
-                <span>Model Name</span>
-                {loadingChat && <span className="text-[10px] text-indigo-400 animate-pulse">Fetching...</span>}
-              </label>
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-gray-500">Model Name</label>
+                <div className="flex items-center gap-2">
+                  {state.settings.chatProvider === 'local' && (
+                    <button
+                      type="button"
+                      onClick={() => fetchChatModels()}
+                      title="Scan local server for models"
+                      className="text-[10px] text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium hover:underline"
+                    >
+                      <RotateCw size={11} className={loadingChat ? 'animate-spin' : ''} />
+                      Scan Local Models
+                    </button>
+                  )}
+                  {loadingChat && <span className="text-[10px] text-indigo-400 animate-pulse">Fetching...</span>}
+                </div>
+              </div>
               <input
                 type="text"
                 list="chat-model-suggestions"
                 value={state.settings.chatModel}
                 onChange={(e) => updateSettings({ chatModel: e.target.value })}
-                placeholder="Model ID or Alias"
+                placeholder="Model ID or Alias (e.g., creative-writer:latest)"
                 className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
               <datalist id="chat-model-suggestions">
@@ -484,6 +560,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <option key={m.id} value={m.id}>{m.label}</option>
                 ))}
               </datalist>
+              {state.settings.chatProvider === 'local' && chatModels.length > 0 && chatModels[0].id !== 'local-model' && (
+                <p className="text-[11px] text-emerald-600 mt-1 flex items-center gap-1">
+                  ✓ Detected {chatModels.length} local model{chatModels.length > 1 ? 's' : ''}: {chatModels.map(m => m.id).join(', ')}
+                </p>
+              )}
             </div>
           </div>
 
@@ -524,23 +605,36 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                     type="text"
                     value={state.settings.apiUrl}
                     disabled
-                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-gray-50 text-gray-500"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-gray-50 text-gray-500 font-mono text-xs"
                   />
                 </div>
               )}
             </div>
 
             <div>
-              <label className="flex justify-between items-center text-xs font-semibold text-gray-500 mb-1">
-                <span>Model Name</span>
-                {loadingEditing && <span className="text-[10px] text-indigo-400 animate-pulse">Fetching...</span>}
-              </label>
+              <div className="flex justify-between items-center mb-1">
+                <label className="text-xs font-semibold text-gray-500">Model Name</label>
+                <div className="flex items-center gap-2">
+                  {state.settings.editingProvider === 'local' && (
+                    <button
+                      type="button"
+                      onClick={() => fetchEditingModels()}
+                      title="Scan local server for models"
+                      className="text-[10px] text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium hover:underline"
+                    >
+                      <RotateCw size={11} className={loadingEditing ? 'animate-spin' : ''} />
+                      Scan Local Models
+                    </button>
+                  )}
+                  {loadingEditing && <span className="text-[10px] text-indigo-400 animate-pulse">Fetching...</span>}
+                </div>
+              </div>
               <input
                 type="text"
                 list="editing-model-suggestions"
                 value={state.settings.editingModel}
                 onChange={(e) => updateSettings({ editingModel: e.target.value })}
-                placeholder="Model ID or Alias"
+                placeholder="Model ID or Alias (e.g., creative-writer:latest)"
                 className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
               <datalist id="editing-model-suggestions">
@@ -548,6 +642,11 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <option key={m.id} value={m.id}>{m.label}</option>
                 ))}
               </datalist>
+              {state.settings.editingProvider === 'local' && editingModels.length > 0 && editingModels[0].id !== 'local-model' && (
+                <p className="text-[11px] text-emerald-600 mt-1 flex items-center gap-1">
+                  ✓ Detected {editingModels.length} local model{editingModels.length > 1 ? 's' : ''}: {editingModels.map(m => m.id).join(', ')}
+                </p>
+              )}
             </div>
 
             <div>

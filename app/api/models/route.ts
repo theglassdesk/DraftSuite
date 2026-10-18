@@ -30,6 +30,75 @@ export async function GET(req: NextRequest) {
     const clientKey = searchParams.get('apiKey') || req.headers.get('x-api-key') || undefined;
 
     if (provider === 'local') {
+      const userApiUrl = (searchParams.get('apiUrl') || '').trim();
+      const discoveredModels: { id: string; label: string }[] = [];
+      const seenIds = new Set<string>();
+
+      // Candidate endpoints to query
+      const candidates: string[] = [];
+      if (userApiUrl) {
+        const clean = userApiUrl.replace(/\/+$/, '');
+        candidates.push(`${clean}/models`);
+        if (!clean.endsWith('/v1')) {
+          candidates.push(`${clean}/v1/models`);
+        }
+        candidates.push(`${clean}/api/tags`);
+      }
+
+      // Also fallback / probe common local server ports if user endpoint is empty or offline
+      candidates.push('http://127.0.0.1:11434/v1/models'); // Ollama OpenAI endpoint
+      candidates.push('http://127.0.0.1:11434/api/tags');   // Ollama native endpoint
+      candidates.push('http://127.0.0.1:1234/v1/models');  // LM Studio OpenAI endpoint
+
+      for (const endpoint of [...new Set(candidates)]) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 1200);
+          const res = await fetch(endpoint, { signal: controller.signal });
+          clearTimeout(timer);
+
+          if (res.ok) {
+            const json = await res.json();
+            // OpenAI format: { data: [{ id: "model-name" }] }
+            if (Array.isArray(json.data)) {
+              for (const m of json.data) {
+                if (m.id && !seenIds.has(m.id)) {
+                  seenIds.add(m.id);
+                  discoveredModels.push({
+                    id: m.id,
+                    label: m.id
+                  });
+                }
+              }
+            }
+            // Ollama native tags format: { models: [{ name: "model-name", details: {...} }] }
+            if (Array.isArray(json.models)) {
+              for (const m of json.models) {
+                const name = m.name || m.model;
+                if (name && !seenIds.has(name)) {
+                  seenIds.add(name);
+                  const param = m.details?.parameter_size ? ` (${m.details.parameter_size})` : '';
+                  discoveredModels.push({
+                    id: name,
+                    label: `${name}${param}`
+                  });
+                }
+              }
+            }
+
+            if (discoveredModels.length > 0) {
+              break;
+            }
+          }
+        } catch {
+          // Continue probing
+        }
+      }
+
+      if (discoveredModels.length > 0) {
+        return NextResponse.json({ data: discoveredModels });
+      }
+
       return NextResponse.json({
         data: [{ id: 'local-model', label: 'Local Model' }]
       });

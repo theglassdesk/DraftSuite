@@ -715,7 +715,7 @@ ${formattedText}
       >
 
         {activeTab === 'foundation' && (
-          <div className="max-w-3xl mx-auto space-y-12 pb-12">
+          <div className="w-full max-w-3xl mx-auto space-y-12 pb-12">
 
             {/* Book Settings (Pen Name & Prompt) */}
             <section className="bg-white/40 rounded-xl border border-white/50 shadow-sm transition-all duration-300">
