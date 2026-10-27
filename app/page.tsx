@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AppSidebar } from '@/components/AppSidebar';
 import { Workspace } from '@/components/Workspace';
 import { SeriesWorkspace } from '@/components/SeriesWorkspace';
 import { ChatWorkspace } from '@/components/ChatWorkspace';
 import { SettingsModal } from '@/components/SettingsModal';
 import { useStore, AppState } from '@/lib/store';
+import { PanelLeftOpen } from 'lucide-react';
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -68,7 +69,37 @@ class ErrorBoundary extends React.Component<
 
 export default function Page() {
   const [showSettings, setShowSettings] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return localStorage.getItem('draftsuite_sidebar_collapsed') === 'true';
+      } catch {}
+    }
+    return false;
+  });
+
   const { state, createProject, setCurrentProject, importState } = useStore();
+
+  const toggleSidebar = useCallback(() => {
+    setIsSidebarCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('draftsuite_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [toggleSidebar]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.electronAPI) return;
@@ -76,6 +107,8 @@ export default function Page() {
     const unsubscribe = window.electronAPI.onMenuAction(async (action: string) => {
       if (action === 'open-settings') {
         setShowSettings(true);
+      } else if (action === 'toggle-sidebar') {
+        toggleSidebar();
       } else if (action === 'new-project') {
         const proj = createProject('Untitled Novel', '');
         setCurrentProject(proj.id);
@@ -112,14 +145,37 @@ export default function Page() {
     return () => {
       unsubscribe?.();
     };
-  }, [state, createProject, setCurrentProject, importState]);
+  }, [state, createProject, setCurrentProject, importState, toggleSidebar]);
 
   return (
     <ErrorBoundary>
       <div className="h-screen w-screen overflow-hidden flex flex-col font-sans text-slate-800" style={{ background: 'radial-gradient(circle at top left, #a5b4fc, #e0e7ff 30%, #fef3c7 70%, #fda4af)' }}>
-        <div className="flex-1 m-6 bg-white/40 backdrop-blur-3xl rounded-2xl border border-white/40 shadow-2xl flex overflow-hidden min-h-0">
-          <AppSidebar onOpenSettings={() => setShowSettings(true)} />
-          {state.currentView === 'chat' ? <ChatWorkspace /> : state.currentView === 'series' ? <SeriesWorkspace /> : <Workspace key={state.currentProjectId} />}
+        <div className="flex-1 m-6 bg-white/40 backdrop-blur-3xl rounded-2xl border border-white/40 shadow-2xl flex overflow-hidden min-h-0 relative">
+          <AppSidebar
+            onOpenSettings={() => setShowSettings(true)}
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={toggleSidebar}
+          />
+          <div className="flex-1 flex flex-col min-w-0 h-full relative">
+            {isSidebarCollapsed && (
+              <div className="absolute top-2.5 left-3 z-40">
+                <button
+                  onClick={toggleSidebar}
+                  className="flex items-center justify-center p-1.5 bg-white/80 hover:bg-white text-slate-600 hover:text-indigo-600 rounded-lg shadow-xs border border-white/60 backdrop-blur-md transition-all hover:scale-105 active:scale-95"
+                  title="Expand Sidebar (⌘B)"
+                >
+                  <PanelLeftOpen size={18} />
+                </button>
+              </div>
+            )}
+            {state.currentView === 'chat' ? (
+              <ChatWorkspace isSidebarCollapsed={isSidebarCollapsed} />
+            ) : state.currentView === 'series' ? (
+              <SeriesWorkspace isSidebarCollapsed={isSidebarCollapsed} />
+            ) : (
+              <Workspace key={state.currentProjectId} isSidebarCollapsed={isSidebarCollapsed} />
+            )}
+          </div>
         </div>
         
         {showSettings && (

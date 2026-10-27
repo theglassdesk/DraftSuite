@@ -266,7 +266,7 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function ChatWorkspace() {
+export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?: boolean } = {}) {
   const { state, updateChatSession, createChatSession } = useStore();
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -597,7 +597,7 @@ export function ChatWorkspace() {
 
   return (
     <div className="flex-1 flex flex-col h-full bg-transparent overflow-hidden relative">
-      <div className="h-10 w-full shrink-0 app-drag-region flex items-center justify-end px-6">
+      <div className={`h-10 w-full shrink-0 app-drag-region flex items-center justify-end px-6 ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} transition-[padding] duration-300`}>
         {messages.length > 0 && (
           <div className="flex items-center gap-2 z-10 app-no-drag">
             <button onClick={handleCopyChat} className="p-1.5 px-2.5 bg-white/80 backdrop-blur-sm border border-white/60 text-slate-600 hover:bg-white text-xs font-medium rounded-lg shadow-sm transition-all flex items-center gap-1.5 app-no-drag" title="Copy Chat">
