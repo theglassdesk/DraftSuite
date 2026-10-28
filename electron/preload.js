@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   showItemInFolder: (fullPath) => ipcRenderer.invoke('shell:showItemInFolder', fullPath),
 
+  // Native Desktop App State Persistence
+  loadAppState: () => ipcRenderer.invoke('app:loadState'),
+  saveAppState: (state) => ipcRenderer.invoke('app:saveState', state),
+
   // Window Controls (useful for custom titlebars or borderless windows)
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   maximizeWindow: () => ipcRenderer.invoke('window:maximize'),

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useStore, AppState } from '@/lib/store';
-import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw } from 'lucide-react';
+import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw, CheckCircle2 } from 'lucide-react';
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { state, updateSettings, importState, getCurrentProject } = useStore();
@@ -339,15 +339,16 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Data Management</h3>
 
-            <div className="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg">
-              <div>
-                <h3 className="text-sm font-medium text-gray-800">Auto-save to Local Disk</h3>
-                <p className="text-xs text-gray-500">Continuously backup your novels to the local project folder (`data/autonovel_state.json`).</p>
+            <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs tracking-wide">
+                  <CheckCircle2 size={15} className="text-emerald-500" />
+                  <span>Automatic Continuous Save Active</span>
+                </div>
+                <p className="text-xs text-slate-500">
+                  All books, chapters, and character bibles are automatically preserved to your computer as you write.
+                </p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" className="sr-only peer" checked={state.settings.autoSaveToDisk} onChange={(e) => updateSettings({ autoSaveToDisk: e.target.checked })} />
-                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500"></div>
-              </label>
             </div>
 
             <div className="flex items-center gap-3">

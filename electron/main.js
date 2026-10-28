@@ -9,6 +9,7 @@ const net = require('net');
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 const PORT = process.env.PORT || 3000;
 let mainWindow = null;
+let activeServerPort = null;
 let serverProcess = null;
 
 function getAvailablePort(startingPort = 3000) {
@@ -43,8 +44,21 @@ function startProductionServer(port) {
     serverProcess.on('error', (err) => {
       console.error('[Electron] Standalone server process error:', err);
     });
+    serverProcess.on('exit', (code, signal) => {
+      console.log(`[Electron] Standalone server exited with code ${code}, signal ${signal}`);
+      serverProcess = null;
+    });
   } else {
     console.error('[Electron] Standalone server file not found at:', standaloneServerPath);
+  }
+}
+
+function cleanupServer() {
+  if (serverProcess) {
+    try {
+      serverProcess.kill('SIGTERM');
+    } catch {}
+    serverProcess = null;
   }
 }
 
@@ -97,13 +111,16 @@ async function createMainWindow() {
     },
   });
 
-  let serverPort = PORT;
   if (!isDev) {
-    serverPort = await getAvailablePort(3000);
-    startProductionServer(serverPort);
+    if (!serverProcess || !activeServerPort) {
+      activeServerPort = await getAvailablePort(3000);
+      startProductionServer(activeServerPort);
+    }
+  } else {
+    activeServerPort = PORT;
   }
 
-  const serverUrl = `http://127.0.0.1:${serverPort}`;
+  const serverUrl = `http://127.0.0.1:${activeServerPort}`;
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     console.error(`[Electron] Failed to load ${validatedURL}: ${errorDescription} (${errorCode})`);
@@ -351,6 +368,67 @@ ipcMain.handle('window:isMaximized', () => {
   return mainWindow?.isMaximized() || false;
 });
 
+ipcMain.handle('app:loadState', async () => {
+  try {
+    const userDataPath = app.getPath('userData');
+    const stateFilePath = path.join(userDataPath, 'draftsuite_state.json');
+    const backupFilePath = path.join(userDataPath, 'draftsuite_state.bak');
+
+    if (fs.existsSync(stateFilePath)) {
+      try {
+        const data = await fs.promises.readFile(stateFilePath, 'utf-8');
+        return JSON.parse(data);
+      } catch (parseErr) {
+        console.error('[Electron] Primary state file corrupted, attempting backup recovery:', parseErr);
+        if (fs.existsSync(backupFilePath)) {
+          const bakData = await fs.promises.readFile(backupFilePath, 'utf-8');
+          return JSON.parse(bakData);
+        }
+      }
+    } else if (fs.existsSync(backupFilePath)) {
+      const bakData = await fs.promises.readFile(backupFilePath, 'utf-8');
+      return JSON.parse(bakData);
+    }
+  } catch (err) {
+    console.error('[Electron] Error loading draftsuite_state.json from userData:', err);
+  }
+  return null;
+});
+
+ipcMain.handle('app:saveState', async (_event, state) => {
+  try {
+    const userDataPath = app.getPath('userData');
+    const stateFilePath = path.join(userDataPath, 'draftsuite_state.json');
+    const backupFilePath = path.join(userDataPath, 'draftsuite_state.bak');
+
+    if (!fs.existsSync(userDataPath)) {
+      await fs.promises.mkdir(userDataPath, { recursive: true });
+    }
+
+    // Maintain a rolling backup of the previous good save before overwriting
+    if (fs.existsSync(stateFilePath)) {
+      try {
+        await fs.promises.copyFile(stateFilePath, backupFilePath);
+      } catch {}
+    }
+
+    const tempPath = path.join(userDataPath, `draftsuite_state_${Date.now()}.tmp`);
+    await fs.promises.writeFile(tempPath, JSON.stringify(state, null, 2), 'utf-8');
+
+    // Cross-platform safe atomic rename with fallback
+    try {
+      await fs.promises.rename(tempPath, stateFilePath);
+    } catch {
+      await fs.promises.copyFile(tempPath, stateFilePath);
+      await fs.promises.unlink(tempPath).catch(() => {});
+    }
+    return true;
+  } catch (err) {
+    console.error('[Electron] Error saving draftsuite_state.json to userData:', err);
+    return false;
+  }
+});
+
 // App Lifecycle
 app.whenReady().then(() => {
   createMainWindow();
@@ -369,7 +447,9 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
-  if (serverProcess) {
-    serverProcess.kill();
-  }
+  cleanupServer();
+});
+
+app.on('will-quit', () => {
+  cleanupServer();
 });

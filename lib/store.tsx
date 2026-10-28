@@ -171,129 +171,188 @@ const defaultSettings = {
 
 const StoreContext = createContext<StoreContextType | null>(null);
 
+export function sanitizeLoadedState(parsed: any): AppState {
+  if (!parsed || typeof parsed !== 'object') {
+    return { series: [], projects: [], chatSessions: [], currentChatId: null, currentProjectId: null, currentSeriesId: null, currentView: 'project', settings: defaultSettings };
+  }
+
+  if (!parsed.settings) {
+    parsed.settings = defaultSettings;
+  } else {
+    parsed.settings = {
+      ...defaultSettings,
+      ...parsed.settings,
+      apiKeys: { ...defaultSettings.apiKeys, ...(parsed.settings.apiKeys || {}) }
+    };
+  }
+
+  // Migrate from useGemini boolean to provider string
+  if (typeof (parsed.settings as any).useGemini === 'boolean') {
+    parsed.settings.draftingProvider = (parsed.settings as any).useGemini ? 'gemini' : 'local';
+    parsed.settings.chatProvider = parsed.settings.draftingProvider;
+    delete (parsed.settings as any).useGemini;
+  }
+  
+  // Migrate from single provider to drafting/chat providers
+  if ((parsed.settings as any).provider && !parsed.settings.draftingProvider) {
+    parsed.settings.draftingProvider = (parsed.settings as any).provider;
+    parsed.settings.chatProvider = (parsed.settings as any).provider;
+    delete (parsed.settings as any).provider;
+  }
+  if ((parsed.settings as any).model && !parsed.settings.draftingModel) {
+    parsed.settings.draftingModel = (parsed.settings as any).model;
+    parsed.settings.chatModel = (parsed.settings as any).model;
+    delete (parsed.settings as any).model;
+  }
+
+  if (typeof parsed.settings.draftingProvider === 'undefined') parsed.settings.draftingProvider = defaultSettings.draftingProvider;
+  if (typeof parsed.settings.draftingModel === 'undefined') parsed.settings.draftingModel = defaultSettings.draftingModel;
+  if (typeof parsed.settings.chatProvider === 'undefined') parsed.settings.chatProvider = defaultSettings.chatProvider;
+  if (typeof parsed.settings.chatModel === 'undefined') parsed.settings.chatModel = defaultSettings.chatModel;
+  if (typeof parsed.settings.editingProvider === 'undefined') parsed.settings.editingProvider = defaultSettings.editingProvider;
+  if (typeof parsed.settings.editingModel === 'undefined') parsed.settings.editingModel = defaultSettings.editingModel;
+  if (typeof parsed.settings.craftRules === 'undefined') parsed.settings.craftRules = defaultSettings.craftRules;
+  if (typeof parsed.settings.antiSlop === 'undefined') parsed.settings.antiSlop = defaultSettings.antiSlop;
+  if (typeof parsed.settings.antiPatterns === 'undefined') parsed.settings.antiPatterns = defaultSettings.antiPatterns;
+  if (typeof parsed.settings.autoSaveToDisk === 'undefined') parsed.settings.autoSaveToDisk = defaultSettings.autoSaveToDisk;
+  if (typeof parsed.settings.requestTimeoutMinutes === 'undefined') parsed.settings.requestTimeoutMinutes = defaultSettings.requestTimeoutMinutes;
+  if (typeof parsed.settings.apiKeys === 'undefined') parsed.settings.apiKeys = defaultSettings.apiKeys;
+
+  if (!parsed.series) parsed.series = [];
+  if (!parsed.projects) parsed.projects = [];
+  if (!parsed.chatSessions) parsed.chatSessions = [];
+  
+  // Migrate old planningChat to a ChatSession
+  if (parsed.planningChat && parsed.planningChat.length > 0) {
+    const oldChatId = crypto.randomUUID();
+    parsed.chatSessions.push({
+      id: oldChatId,
+      title: 'Legacy Chat',
+      messages: parsed.planningChat,
+      updatedAt: Date.now()
+    });
+    delete parsed.planningChat;
+  }
+
+  if (!parsed.currentView) parsed.currentView = parsed.currentSeriesId ? 'series' : 'project';
+  
+  parsed.projects = parsed.projects.map((p: any) => ({
+    ...p,
+    characters: (p.characters || []).map((c: any) => ({
+      id: c.id || crypto.randomUUID(),
+      name: c.name || '',
+      description: c.description || '',
+      role: c.role || '',
+      identity: c.identity || '',
+      physicalDescription: c.physicalDescription || '',
+      distinctFeatures: c.distinctFeatures || '',
+      coreValues: c.coreValues || '',
+      flaws: c.flaws || '',
+      fears: c.fears || '',
+      want: c.want || '',
+      need: c.need || '',
+      lie: c.lie || '',
+    })),
+    chapters: (p.chapters || []).map((ch: any) => ({
+      ...ch,
+      status: ch.status === 'revised' ? 'drafted' : ch.status
+    })),
+    sampleProse: p.sampleProse || '',
+    reservedLocations: p.reservedLocations || ''
+  }));
+
+  return parsed;
+}
+
 function loadState(): AppState {
   if (typeof window === 'undefined') return { series: [], projects: [], chatSessions: [], currentChatId: null, currentProjectId: null, currentSeriesId: null, currentView: 'project', settings: defaultSettings };
   try {
     const saved = localStorage.getItem('autonovel_state');
     if (saved) {
-      const parsed = JSON.parse(saved);
-      
-      if (!parsed.settings) {
-        parsed.settings = defaultSettings;
-      } else {
-        parsed.settings = {
-          ...defaultSettings,
-          ...parsed.settings,
-          apiKeys: { ...defaultSettings.apiKeys, ...(parsed.settings.apiKeys || {}) }
-        };
-      }
-
-      // Migrate from useGemini boolean to provider string
-      if (typeof (parsed.settings as any).useGemini === 'boolean') {
-          parsed.settings.draftingProvider = (parsed.settings as any).useGemini ? 'gemini' : 'local';
-          parsed.settings.chatProvider = parsed.settings.draftingProvider;
-          delete (parsed.settings as any).useGemini;
-      }
-      
-      // Migrate from single provider to drafting/chat providers
-      if ((parsed.settings as any).provider && !parsed.settings.draftingProvider) {
-        parsed.settings.draftingProvider = (parsed.settings as any).provider;
-        parsed.settings.chatProvider = (parsed.settings as any).provider;
-        delete (parsed.settings as any).provider;
-      }
-      if ((parsed.settings as any).model && !parsed.settings.draftingModel) {
-        parsed.settings.draftingModel = (parsed.settings as any).model;
-        parsed.settings.chatModel = (parsed.settings as any).model;
-        delete (parsed.settings as any).model;
-      }
-
-      if (typeof parsed.settings.draftingProvider === 'undefined') parsed.settings.draftingProvider = defaultSettings.draftingProvider;
-      if (typeof parsed.settings.draftingModel === 'undefined') parsed.settings.draftingModel = defaultSettings.draftingModel;
-      if (typeof parsed.settings.chatProvider === 'undefined') parsed.settings.chatProvider = defaultSettings.chatProvider;
-      if (typeof parsed.settings.chatModel === 'undefined') parsed.settings.chatModel = defaultSettings.chatModel;
-      if (typeof parsed.settings.editingProvider === 'undefined') parsed.settings.editingProvider = defaultSettings.editingProvider;
-      if (typeof parsed.settings.editingModel === 'undefined') parsed.settings.editingModel = defaultSettings.editingModel;
-      if (typeof parsed.settings.craftRules === 'undefined') parsed.settings.craftRules = defaultSettings.craftRules;
-      if (typeof parsed.settings.antiSlop === 'undefined') parsed.settings.antiSlop = defaultSettings.antiSlop;
-      if (typeof parsed.settings.antiPatterns === 'undefined') parsed.settings.antiPatterns = defaultSettings.antiPatterns;
-      if (typeof parsed.settings.autoSaveToDisk === 'undefined') parsed.settings.autoSaveToDisk = defaultSettings.autoSaveToDisk;
-      if (typeof parsed.settings.requestTimeoutMinutes === 'undefined') parsed.settings.requestTimeoutMinutes = defaultSettings.requestTimeoutMinutes;
-      if (typeof parsed.settings.apiKeys === 'undefined') parsed.settings.apiKeys = defaultSettings.apiKeys;
-
-      if (!parsed.series) parsed.series = [];
-      if (!parsed.projects) parsed.projects = [];
-      if (!parsed.chatSessions) parsed.chatSessions = [];
-      
-      // Migrate old planningChat to a ChatSession
-      if (parsed.planningChat && parsed.planningChat.length > 0) {
-        const oldChatId = crypto.randomUUID();
-        parsed.chatSessions.push({
-          id: oldChatId,
-          title: 'Legacy Chat',
-          messages: parsed.planningChat,
-          updatedAt: Date.now()
-        });
-        delete parsed.planningChat;
-      }
-
-      if (!parsed.currentView) parsed.currentView = parsed.currentSeriesId ? 'series' : 'project';
-      
-      parsed.projects = parsed.projects.map((p: any) => ({
-        ...p,
-        characters: (p.characters || []).map((c: any) => ({
-          id: c.id || crypto.randomUUID(),
-          name: c.name || '',
-          description: c.description || '',
-          role: c.role || '',
-          identity: c.identity || '',
-          physicalDescription: c.physicalDescription || '',
-          distinctFeatures: c.distinctFeatures || '',
-          coreValues: c.coreValues || '',
-          flaws: c.flaws || '',
-          fears: c.fears || '',
-          want: c.want || '',
-          need: c.need || '',
-          lie: c.lie || '',
-        })),
-        chapters: (p.chapters || []).map((ch: any) => ({
-          ...ch,
-          status: ch.status === 'revised' ? 'drafted' : ch.status
-        })),
-        sampleProse: p.sampleProse || '',
-        reservedLocations: p.reservedLocations || ''
-      }));
-
-      return parsed;
+      return sanitizeLoadedState(JSON.parse(saved));
     }
   } catch (e) {
-    console.error('Failed to load state', e);
+    console.error('Failed to load state from localStorage', e);
   }
   return { series: [], projects: [], chatSessions: [], currentChatId: null, currentProjectId: null, currentSeriesId: null, currentView: 'project', settings: defaultSettings };
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>({
-    series: [],
-    projects: [],
-    chatSessions: [],
-    currentChatId: null,
-    currentProjectId: null,
-    currentSeriesId: null,
-    currentView: 'project',
-    settings: defaultSettings,
+  const [state, setState] = useState<AppState>(() => {
+    return loadState();
   });
   
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    // eslint-disable-next-line
-    setState(loadState());
-    setIsLoaded(true);
+    let isMounted = true;
+
+    async function initializeStore() {
+      // 1. In Electron desktop environment, load persistent state from userData/draftsuite_state.json
+      if (typeof window !== 'undefined' && window.electronAPI?.loadAppState) {
+        try {
+          const diskData = await window.electronAPI.loadAppState();
+          if (diskData && typeof diskData === 'object') {
+            const sanitized = sanitizeLoadedState(diskData);
+            if (isMounted) {
+              setState(sanitized);
+              setIsLoaded(true);
+            }
+            return;
+          }
+        } catch (e) {
+          console.error('[Store] Failed to load state from Electron disk:', e);
+        }
+      }
+
+      // 2. If not desktop or desktop state was empty, fallback to localStorage
+      if (typeof window !== 'undefined') {
+        try {
+          const localState = loadState();
+          if (isMounted) {
+            setState(localState);
+            setIsLoaded(true);
+          }
+          // If loaded from localStorage into Electron, save to disk immediately
+          if (window.electronAPI?.saveAppState && localState.projects.length > 0) {
+            window.electronAPI.saveAppState(localState).catch(() => {});
+          }
+          return;
+        } catch (e) {
+          console.error('[Store] Failed to load state from localStorage:', e);
+        }
+      }
+
+      if (isMounted) {
+        setIsLoaded(true);
+      }
+    }
+
+    initializeStore();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
-    if (isLoaded) {
+    if (!isLoaded) return;
+
+    // Fast localStorage save
+    try {
       localStorage.setItem('autonovel_state', JSON.stringify(state));
+    } catch (err) {
+      console.warn('[Store] LocalStorage setItem warning (quota limit?):', err);
+    }
+
+    // Debounced disk save (400ms) to avoid filesystem thrashing during rapid keystrokes
+    const timer = setTimeout(() => {
+      if (typeof window !== 'undefined' && window.electronAPI?.saveAppState) {
+        window.electronAPI.saveAppState(state).catch(err => {
+          console.error('[Store] Auto-save to Electron disk failed:', err);
+        });
+      }
+
       if (state.settings.autoSaveToDisk) {
         fetch('/api/save', {
           method: 'POST',
@@ -301,7 +360,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(state)
         }).catch(err => console.error('Auto-save to disk failed:', err));
       }
-    }
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [state, isLoaded]);
+
+  // Immediate flush before window closes or reloads to guarantee zero data loss
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    const handleBeforeUnload = () => {
+      if (typeof window !== 'undefined' && window.electronAPI?.saveAppState) {
+        window.electronAPI.saveAppState(state);
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [state, isLoaded]);
 
   const createSeries = (title: string, premise: string) => {

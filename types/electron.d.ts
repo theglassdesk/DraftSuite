@@ -26,6 +26,8 @@ export interface ElectronAPI {
   maximizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;
   isMaximized: () => Promise<boolean>;
+  loadAppState: () => Promise<any>;
+  saveAppState: (state: any) => Promise<boolean>;
   onMenuAction: (callback: (action: string, data?: any) => void) => () => void;
 }
 
