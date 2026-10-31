@@ -15,7 +15,7 @@ export function SeriesWorkspace({ isSidebarCollapsed = false }: { isSidebarColla
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-slate-50 relative overflow-hidden">
       {/* Header */}
-      <div className={`px-6 py-4 bg-white border-b border-slate-200 shrink-0 app-drag-region ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} transition-[padding] duration-300`}>
+      <div className={`px-6 py-4 bg-white border-b border-slate-200 shrink-0 ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} transition-[padding] duration-300`}>
         <div className="flex items-center gap-3 max-w-4xl mx-auto w-full">
           <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 app-no-drag">
             <Library size={20} />

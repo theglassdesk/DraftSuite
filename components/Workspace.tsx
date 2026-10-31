@@ -85,9 +85,9 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   if (!project) {
     return (
       <div className="flex-1 flex flex-col h-full bg-transparent">
-        {/* Workspace Drag Header */}
-        <div className={`h-14 border-b border-white/20 flex items-center px-6 shrink-0 bg-white/20 z-30 w-full ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} app-drag-region transition-[padding] duration-300`}>
-          <span className="text-sm font-medium text-slate-500/80 pointer-events-none">DraftSuite Workspace</span>
+        {/* Workspace Header */}
+        <div className={`h-14 border-b border-white/20 flex items-center px-6 shrink-0 bg-white/20 z-30 w-full ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} transition-[padding] duration-300`}>
+          <span className="text-sm font-medium text-slate-500/80">DraftSuite Workspace</span>
         </div>
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="text-center max-w-sm">
@@ -597,7 +597,7 @@ ${formattedText}
   return (
     <div className="flex-1 flex flex-col h-full bg-transparent relative overflow-hidden">
       {/* Header */}
-      <div className={`h-14 border-b border-white/20 flex items-center justify-between px-6 shrink-0 bg-white/20 z-30 w-full ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} app-drag-region transition-[padding] duration-300`}>
+      <div className={`h-14 border-b border-white/20 flex items-center justify-between px-6 shrink-0 bg-white/20 z-30 w-full ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} transition-[padding] duration-300`}>
         <div className="flex-1 flex max-w-lg items-center relative group app-no-drag">
           <input
             type="text"

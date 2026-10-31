@@ -170,9 +170,13 @@ export default function Page() {
               />
               <div className="flex-1 flex flex-col min-w-0 h-full relative">
                 {isSidebarCollapsed && (
-                    <div className="absolute top-2.5 left-3 z-40 app-no-drag">
+                    <div className="absolute top-2.5 left-3 z-50 app-no-drag pointer-events-auto">
                       <button
-                        onClick={toggleSidebar}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSidebar();
+                        }}
                         className="flex items-center justify-center p-1.5 bg-white/80 hover:bg-white text-slate-600 hover:text-indigo-600 rounded-lg shadow-xs border border-white/60 backdrop-blur-md transition-all hover:scale-105 active:scale-95 app-no-drag cursor-pointer"
                         title="Expand Sidebar (⌘B)"
                       >
