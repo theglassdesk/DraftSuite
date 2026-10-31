@@ -97,12 +97,12 @@ export function ImportManuscriptModal({ onClose, initialSeriesId, initialProject
     : state.projects;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="bg-white/95 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border border-white/60">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-md p-4 animate-in fade-in duration-200 app-no-drag select-auto">
+      <div className="bg-white/95 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border border-white/60 app-no-drag select-auto">
 
         {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/80 bg-slate-50/50 shrink-0 app-drag-region">
-              <div className="flex items-center gap-3 pointer-events-none">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/80 bg-slate-50/50 shrink-0 app-no-drag">
+              <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
                   <Upload size={18} />
                 </div>
@@ -111,13 +111,13 @@ export function ImportManuscriptModal({ onClose, initialSeriesId, initialProject
                   <p className="text-xs text-slate-500">Import markdown chapters into Drafting section</p>
                 </div>
               </div>
-                <button onClick={onClose} className="p-1.5 hover:bg-slate-200/60 rounded-lg text-slate-400 hover:text-slate-700 transition-colors app-no-drag">
+                <button onClick={onClose} className="p-1.5 hover:bg-slate-200/60 rounded-lg text-slate-400 hover:text-slate-700 transition-colors app-no-drag cursor-pointer">
                   <X size={18} />
                 </button>
             </div>
 
             {/* Content Area */}
-            <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar flex-1">
+            <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar flex-1 app-no-drag select-auto">
 
               {/* Format Requirement Banner */}
               <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl flex items-start justify-between gap-3 text-amber-900 text-xs shadow-sm">
@@ -359,8 +359,8 @@ export function ImportManuscriptModal({ onClose, initialSeriesId, initialProject
 
           {/* Formatting Guide Popup Modal */}
           {showFormatGuide && (
-            <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-              <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 space-y-4">
+            <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 animate-in fade-in duration-150 app-no-drag select-auto">
+              <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 space-y-4 app-no-drag select-auto">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-2 text-indigo-600">
                     <FileText size={20} />

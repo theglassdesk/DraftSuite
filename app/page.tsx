@@ -191,7 +191,9 @@ export default function Page() {
         </div>
 
               {showSettings && (
-                <SettingsModal onClose={() => setShowSettings(false)} />
+                <div className="app-no-drag select-auto">
+                  <SettingsModal onClose={() => setShowSettings(false)} />
+                </div>
               )}
             </div>
           </ErrorBoundary>

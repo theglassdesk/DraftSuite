@@ -598,7 +598,7 @@ ${formattedText}
     <div className="flex-1 flex flex-col h-full bg-transparent relative overflow-hidden">
       {/* Header */}
       <div className={`h-14 border-b border-white/20 flex items-center justify-between px-6 shrink-0 bg-white/20 z-30 w-full ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} app-drag-region transition-[padding] duration-300`}>
-        <div className="flex-1 flex max-w-lg items-center relative group">
+        <div className="flex-1 flex max-w-lg items-center relative group app-no-drag">
           <input
             type="text"
             value={project.title}
