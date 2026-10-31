@@ -1,3 +1,11 @@
+export interface DisplayInfo {
+  id: number;
+  label: string;
+  bounds: { x: number; y: number; width: number; height: number };
+  workArea: { x: number; y: number; width: number; height: number };
+  isPrimary: boolean;
+}
+
 export interface ElectronAPI {
   isElectron: boolean;
   platform: 'darwin' | 'win32' | 'linux' | string;
@@ -26,9 +34,15 @@ export interface ElectronAPI {
   maximizeWindow: () => Promise<void>;
   closeWindow: () => Promise<void>;
   isMaximized: () => Promise<boolean>;
+  moveToNextDisplay?: () => Promise<boolean>;
+  getDisplays?: () => Promise<{
+    displays: DisplayInfo[];
+    currentDisplayId?: number;
+  }>;
   loadAppState: () => Promise<any>;
   saveAppState: (state: any) => Promise<boolean>;
   onMenuAction: (callback: (action: string, data?: any) => void) => () => void;
+  onDisplaysChanged?: (callback: () => void) => () => void;
 }
 
 declare global {

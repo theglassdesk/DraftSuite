@@ -6,6 +6,7 @@ import { Workspace } from '@/components/Workspace';
 import { SeriesWorkspace } from '@/components/SeriesWorkspace';
 import { ChatWorkspace } from '@/components/ChatWorkspace';
 import { SettingsModal } from '@/components/SettingsModal';
+import { TitleBar } from '@/components/TitleBar';
 import { useStore, AppState } from '@/lib/store';
 import { PanelLeftOpen } from 'lucide-react';
 
@@ -29,7 +30,7 @@ class ErrorBoundary extends React.Component<
   handleReset = () => {
     try {
       localStorage.removeItem('autonovel_state');
-    } catch {}
+    } catch { }
     window.location.reload();
   };
 
@@ -73,7 +74,7 @@ export default function Page() {
     if (typeof window !== 'undefined') {
       try {
         return localStorage.getItem('draftsuite_sidebar_collapsed') === 'true';
-      } catch {}
+      } catch { }
     }
     return false;
   });
@@ -85,7 +86,7 @@ export default function Page() {
       const next = !prev;
       try {
         localStorage.setItem('draftsuite_sidebar_collapsed', String(next));
-      } catch {}
+      } catch { }
       return next;
     });
   }, []);
@@ -147,41 +148,52 @@ export default function Page() {
     };
   }, [state, createProject, setCurrentProject, importState, toggleSidebar]);
 
+  const currentTitle =
+    state.currentView === 'chat'
+      ? 'AI Assistant & Worldbuilding Chat'
+      : state.currentView === 'series'
+        ? state.series.find(s => s.id === state.currentSeriesId)?.title || 'Series Workspace'
+        : state.projects.find(p => p.id === state.currentProjectId)?.title || 'DraftSuite';
+
   return (
     <ErrorBoundary>
-      <div className="h-screen w-screen overflow-hidden flex flex-col font-sans text-slate-800" style={{ background: 'radial-gradient(circle at top left, #a5b4fc, #e0e7ff 30%, #fef3c7 70%, #fda4af)' }}>
-        <div className="flex-1 m-6 bg-white/40 backdrop-blur-3xl rounded-2xl border border-white/40 shadow-2xl flex overflow-hidden min-h-0 relative">
-          <AppSidebar
-            onOpenSettings={() => setShowSettings(true)}
-            isCollapsed={isSidebarCollapsed}
-            onToggleCollapse={toggleSidebar}
-          />
-          <div className="flex-1 flex flex-col min-w-0 h-full relative">
-            {isSidebarCollapsed && (
-              <div className="absolute top-2.5 left-3 z-40">
-                <button
-                  onClick={toggleSidebar}
-                  className="flex items-center justify-center p-1.5 bg-white/80 hover:bg-white text-slate-600 hover:text-indigo-600 rounded-lg shadow-xs border border-white/60 backdrop-blur-md transition-all hover:scale-105 active:scale-95"
-                  title="Expand Sidebar (⌘B)"
-                >
-                  <PanelLeftOpen size={18} />
-                </button>
-              </div>
+          <div
+            className="h-screen w-screen overflow-hidden flex flex-col font-sans text-slate-800 app-drag-region select-none"
+            style={{ background: 'radial-gradient(circle at top left, #a5b4fc, #e0e7ff 30%, #fef3c7 70%, #fda4af)' }}
+          >
+            <TitleBar currentTitle={currentTitle} />
+            <div className="flex-1 mx-6 mb-6 mt-0 bg-white/40 backdrop-blur-3xl rounded-2xl border border-white/40 shadow-2xl flex overflow-hidden min-h-0 relative app-no-drag">
+              <AppSidebar
+                onOpenSettings={() => setShowSettings(true)}
+                isCollapsed={isSidebarCollapsed}
+                onToggleCollapse={toggleSidebar}
+              />
+              <div className="flex-1 flex flex-col min-w-0 h-full relative">
+                {isSidebarCollapsed && (
+                    <div className="absolute top-2.5 left-3 z-40 app-no-drag">
+                      <button
+                        onClick={toggleSidebar}
+                        className="flex items-center justify-center p-1.5 bg-white/80 hover:bg-white text-slate-600 hover:text-indigo-600 rounded-lg shadow-xs border border-white/60 backdrop-blur-md transition-all hover:scale-105 active:scale-95 app-no-drag cursor-pointer"
+                        title="Expand Sidebar (⌘B)"
+                      >
+                        <PanelLeftOpen size={18} />
+                      </button>
+                    </div>
             )}
-            {state.currentView === 'chat' ? (
-              <ChatWorkspace isSidebarCollapsed={isSidebarCollapsed} />
-            ) : state.currentView === 'series' ? (
-              <SeriesWorkspace isSidebarCollapsed={isSidebarCollapsed} />
-            ) : (
-              <Workspace key={state.currentProjectId} isSidebarCollapsed={isSidebarCollapsed} />
-            )}
-          </div>
+                    {state.currentView === 'chat' ? (
+                      <ChatWorkspace isSidebarCollapsed={isSidebarCollapsed} />
+                    ) : state.currentView === 'series' ? (
+                      <SeriesWorkspace isSidebarCollapsed={isSidebarCollapsed} />
+                    ) : (
+                      <Workspace key={state.currentProjectId} isSidebarCollapsed={isSidebarCollapsed} />
+                    )}
+                  </div>
         </div>
-        
-        {showSettings && (
-          <SettingsModal onClose={() => setShowSettings(false)} />
-        )}
-      </div>
-    </ErrorBoundary>
-  );
+
+              {showSettings && (
+                <SettingsModal onClose={() => setShowSettings(false)} />
+              )}
+            </div>
+          </ErrorBoundary>
+          );
 }

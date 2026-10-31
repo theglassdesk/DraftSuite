@@ -84,11 +84,17 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
 
   if (!project) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-transparent h-full">
-        <div className="text-center max-w-sm">
-          <BookOpen className="mx-auto h-12 w-12 text-slate-400 mb-4 opacity-50" />
-          <h2 className="text-xl font-medium text-slate-900">No novel selected</h2>
-          <p className="text-sm text-slate-600 mt-2">Select a project from the sidebar or create a new one to begin writing.</p>
+      <div className="flex-1 flex flex-col h-full bg-transparent">
+        {/* Workspace Drag Header */}
+        <div className={`h-14 border-b border-white/20 flex items-center px-6 shrink-0 bg-white/20 z-30 w-full ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} app-drag-region transition-[padding] duration-300`}>
+          <span className="text-sm font-medium text-slate-500/80 pointer-events-none">DraftSuite Workspace</span>
+        </div>
+        <div className="flex-1 flex items-center justify-center p-8">
+          <div className="text-center max-w-sm">
+            <BookOpen className="mx-auto h-12 w-12 text-slate-400 mb-4 opacity-50" />
+            <h2 className="text-xl font-medium text-slate-900">No novel selected</h2>
+            <p className="text-sm text-slate-600 mt-2">Select a project from the sidebar or create a new one to begin writing.</p>
+          </div>
         </div>
       </div>
     );
@@ -592,7 +598,7 @@ ${formattedText}
     <div className="flex-1 flex flex-col h-full bg-transparent relative overflow-hidden">
       {/* Header */}
       <div className={`h-14 border-b border-white/20 flex items-center justify-between px-6 shrink-0 bg-white/20 z-30 w-full ${isSidebarCollapsed ? 'pl-14' : 'pl-6'} app-drag-region transition-[padding] duration-300`}>
-        <div className="flex-1 flex max-w-lg items-center relative group app-no-drag">
+        <div className="flex-1 flex max-w-lg items-center relative group">
           <input
             type="text"
             value={project.title}

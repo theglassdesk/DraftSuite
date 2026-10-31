@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -91,6 +91,68 @@ function waitForServer(url, timeoutMs = 30000) {
   });
 }
 
+function moveToNextDisplay() {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const displays = screen.getAllDisplays();
+  if (displays.length <= 1) return false;
+
+  const wasMaximized = mainWindow.isMaximized();
+  if (wasMaximized) {
+    mainWindow.unmaximize();
+  }
+
+  const bounds = mainWindow.getBounds();
+  const currentDisplay = screen.getDisplayMatching(bounds);
+  const currentIndex = displays.findIndex(d => d.id === currentDisplay.id);
+  const nextDisplay = displays[(currentIndex + 1) % displays.length];
+
+  const targetWorkArea = nextDisplay.workArea;
+  const targetWidth = Math.min(bounds.width, targetWorkArea.width);
+  const targetHeight = Math.min(bounds.height, targetWorkArea.height);
+  const newX = targetWorkArea.x + Math.max(0, Math.round((targetWorkArea.width - targetWidth) / 2));
+  const newY = targetWorkArea.y + Math.max(0, Math.round((targetWorkArea.height - targetHeight) / 2));
+
+  mainWindow.setBounds({
+    x: newX,
+    y: newY,
+    width: targetWidth,
+    height: targetHeight,
+  });
+
+  if (wasMaximized) {
+    mainWindow.maximize();
+  }
+  return true;
+}
+
+function centerOnCurrentDisplay() {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  mainWindow.center();
+  return true;
+}
+
+function validateWindowPosition() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const displays = screen.getAllDisplays();
+  if (!displays.length) return;
+  const bounds = mainWindow.getBounds();
+  const isVisible = displays.some(d => {
+    return (
+      bounds.x < d.bounds.x + d.bounds.width &&
+      bounds.x + bounds.width > d.bounds.x &&
+      bounds.y < d.bounds.y + d.bounds.height &&
+      bounds.y + bounds.height > d.bounds.y
+    );
+  });
+  if (!isVisible) {
+    const primary = screen.getPrimaryDisplay();
+    mainWindow.setPosition(
+      primary.workArea.x + Math.max(0, Math.round((primary.workArea.width - bounds.width) / 2)),
+      primary.workArea.y + Math.max(0, Math.round((primary.workArea.height - bounds.height) / 2))
+    );
+  }
+}
+
 async function createMainWindow() {
   const iconPath = path.join(__dirname, '../public/icon.png');
   mainWindow = new BrowserWindow({
@@ -100,8 +162,8 @@ async function createMainWindow() {
     minHeight: 700,
     title: 'DraftSuite',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 16, y: 8 },
+    titleBarStyle: process.platform === 'darwin' ? 'hidden' : 'default',
+    trafficLightPosition: { x: 18, y: 12 },
     backgroundColor: '#f1f5f9',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -259,6 +321,16 @@ function setupApplicationMenu() {
       submenu: [
         { role: 'minimize' },
         { role: 'zoom' },
+        { type: 'separator' },
+        {
+          label: 'Move to Next Display',
+          accelerator: 'CmdOrCtrl+Alt+Right',
+          click: () => moveToNextDisplay(),
+        },
+        {
+          label: 'Center Window on Screen',
+          click: () => centerOnCurrentDisplay(),
+        },
         ...(isMac
           ? [{ type: 'separator' }, { role: 'front' }, { type: 'separator' }, { role: 'window' }]
           : [{ role: 'close' }]),
@@ -368,6 +440,26 @@ ipcMain.handle('window:isMaximized', () => {
   return mainWindow?.isMaximized() || false;
 });
 
+ipcMain.handle('window:moveToNextDisplay', () => {
+  return moveToNextDisplay();
+});
+
+ipcMain.handle('window:getDisplays', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { displays: [], currentDisplayId: null };
+  const displays = screen.getAllDisplays();
+  const currentDisplay = screen.getDisplayMatching(mainWindow.getBounds());
+  return {
+    displays: displays.map(d => ({
+      id: d.id,
+      label: d.label || `Display ${d.id}`,
+      bounds: d.bounds,
+      workArea: d.workArea,
+      isPrimary: d.id === screen.getPrimaryDisplay().id,
+    })),
+    currentDisplayId: currentDisplay?.id,
+  };
+});
+
 ipcMain.handle('app:loadState', async () => {
   try {
     const userDataPath = app.getPath('userData');
@@ -432,6 +524,17 @@ ipcMain.handle('app:saveState', async (_event, state) => {
 // App Lifecycle
 app.whenReady().then(() => {
   createMainWindow();
+
+  screen.on('display-added', () => {
+    mainWindow?.webContents.send('displays:changed');
+  });
+  screen.on('display-removed', () => {
+    validateWindowPosition();
+    mainWindow?.webContents.send('displays:changed');
+  });
+  screen.on('display-metrics-changed', () => {
+    mainWindow?.webContents.send('displays:changed');
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

@@ -28,11 +28,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   maximizeWindow: () => ipcRenderer.invoke('window:maximize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),
   isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+  moveToNextDisplay: () => ipcRenderer.invoke('window:moveToNextDisplay'),
+  getDisplays: () => ipcRenderer.invoke('window:getDisplays'),
 
   // Event Listeners from Main Process
   onMenuAction: (callback) => {
     const subscription = (_event, action, data) => callback(action, data);
     ipcRenderer.on('menu:action', subscription);
     return () => ipcRenderer.removeListener('menu:action', subscription);
+  },
+  onDisplaysChanged: (callback) => {
+    const subscription = () => callback();
+    ipcRenderer.on('displays:changed', subscription);
+    return () => ipcRenderer.removeListener('displays:changed', subscription);
   }
 });

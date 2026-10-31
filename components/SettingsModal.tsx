@@ -200,9 +200,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm p-4">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border border-gray-200">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50/50 shrink-0">
-          <h2 className="text-sm font-semibold text-gray-700">Settings & Guardrails</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-200 rounded-md text-gray-500">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50/50 shrink-0 app-drag-region">
+          <h2 className="text-sm font-semibold text-gray-700 pointer-events-none">Settings & Guardrails</h2>
+          <button onClick={onClose} className="p-1 hover:bg-gray-200 rounded-md text-gray-500 app-no-drag">
             <X size={16} />
           </button>
         </div>
