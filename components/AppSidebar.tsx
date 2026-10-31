@@ -60,9 +60,9 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
       <div className="w-64 flex flex-col h-full">
         {/* App Header */}
         <div className="h-14 flex items-center justify-between px-4 gap-2.5 border-b border-white/10 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0 shadow-xs border border-purple-500/20">
-              <img src="/logo.png" alt="DraftSuite Logo" className="w-full h-full object-cover rounded-lg" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-sm border border-purple-500/20">
+              <img src="/logo.png" alt="DraftSuite Logo" className="w-full h-full object-cover" />
             </div>
             <div className="flex flex-col min-w-0">
               <span className="font-semibold text-sm text-slate-800 tracking-tight leading-tight truncate">DraftSuite</span>
