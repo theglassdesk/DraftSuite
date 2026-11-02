@@ -339,7 +339,8 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
       setLoadingModels(true);
       try {
         const apiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
-        const res = await fetch(`/api/models?provider=${state.settings.chatProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`);
+        const localUrlParam = state.settings.chatProvider === 'local' ? `&apiUrl=${encodeURIComponent(state.settings.apiUrl || '')}` : '';
+        const res = await fetch(`/api/models?provider=${state.settings.chatProvider}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}${localUrlParam}`);
         const data = await res.json();
         if (data.data) {
           setAvailableModels(data.data);
@@ -351,7 +352,7 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
       }
     }
     fetchModels();
-  }, [state.settings.chatProvider, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+  }, [state.settings.chatProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   const [selectedModel, setSelectedModel] = useState(state.settings.chatModel || '');
   const currentModel = selectedModel || state.settings.chatModel || '';
@@ -463,6 +464,7 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
       ];
 
       const chatApiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
+      const chatTimeoutMs = (state.settings.requestTimeoutMinutes || 10) * 60 * 1000;
 
       const response = await generateChatCompletion(
         endpointURL,
@@ -472,7 +474,7 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
         undefined,
         state.settings.chatProvider,
         controller.signal,
-        undefined,
+        chatTimeoutMs,
         chatApiKey
       );
 

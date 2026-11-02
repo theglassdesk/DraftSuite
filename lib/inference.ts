@@ -36,7 +36,12 @@ export async function generateChatCompletion(
   }
 
   try {
-    const res = await fetch(`${apiUrl}/chat/completions`, {
+    // When calling a local server, route via /api/chat/completions so Node.js handles it without browser CORS restrictions
+    const isDirectLocal = provider === 'local' && (apiUrl.startsWith('http://') || apiUrl.startsWith('https://'));
+    const targetEndpoint = isDirectLocal ? '/api/chat/completions' : `${apiUrl}/chat/completions`;
+    const localApiUrl = (apiUrl && apiUrl !== '/api' && !apiUrl.endsWith('/api')) ? apiUrl : undefined;
+
+    const res = await fetch(targetEndpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -48,7 +53,8 @@ export async function generateChatCompletion(
         temperature,
         ...(max_tokens && { max_tokens }),
         ...(provider && { provider }),
-        ...(apiKey && { apiKey })
+        ...(apiKey && { apiKey }),
+        ...(localApiUrl ? { apiUrl: localApiUrl } : {})
       }),
       signal: controller.signal
     });
@@ -109,7 +115,7 @@ export async function generateChatCompletion(
       console.log("Chat completion request aborted by user.");
       errorMessage = "Request cancelled by user.";
     } else if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
-      errorMessage = `Failed to connect to ${apiUrl}. Check that your local AI server (e.g., LM Studio, Ollama) is running, and that CORS is enabled. Note: Some browsers block mixed content; try using http://127.0.0.1 instead of localhost.`;
+      errorMessage = `Failed to connect to AI server at ${apiUrl}. Please check that your network connection and server are running.`;
     }
 
     // Log error to /api/log so inference_logs.txt records failure reason

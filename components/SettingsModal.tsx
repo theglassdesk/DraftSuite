@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useStore, AppState } from '@/lib/store';
-import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw, CheckCircle2 } from 'lucide-react';
+import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw, CheckCircle2, FileText } from 'lucide-react';
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { state, updateSettings, importState, getCurrentProject } = useStore();
@@ -351,7 +351,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={handleExport}
                 className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 shadow-sm hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-md transition-colors"
@@ -371,6 +371,26 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <input type="file" accept=".json" className="hidden" onChange={handleImport} />
                 </label>
               )}
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await fetch('/api/log');
+                    const json = await res.json();
+                    if (json.logPath && window.electronAPI?.showItemInFolder) {
+                      await window.electronAPI.showItemInFolder(json.logPath);
+                    } else if (json.logPath) {
+                      alert(`Logs are saved to:\n${json.logPath}`);
+                    }
+                  } catch (e) {
+                    console.error("Failed to open logs", e);
+                  }
+                }}
+                className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 shadow-sm hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-md transition-colors"
+                title="Reveal inference_logs.txt in Finder"
+              >
+                <FileText size={14} /> View Inference Logs
+              </button>
             </div>
           </div>
 
@@ -519,13 +539,33 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
               {state.settings.chatProvider === 'local' && (
                 <div className="pt-2 border-t border-gray-100">
-                  <label className="block text-xs font-semibold text-gray-500 mb-1">Local Inference API URL (Uses same as drafting)</label>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs font-semibold text-gray-500">Local Inference API URL</label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ apiUrl: 'http://127.0.0.1:11434/v1' })}
+                        className={`text-[10px] px-2 py-0.5 rounded transition ${state.settings.apiUrl.includes('11434') ? 'bg-blue-100 text-blue-700 font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      >
+                        Ollama (11434)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ apiUrl: 'http://127.0.0.1:1234/v1' })}
+                        className={`text-[10px] px-2 py-0.5 rounded transition ${state.settings.apiUrl.includes('1234') ? 'bg-blue-100 text-blue-700 font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      >
+                        LM Studio (1234)
+                      </button>
+                    </div>
+                  </div>
                   <input
                     type="text"
                     value={state.settings.apiUrl}
-                    disabled
-                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-gray-50 text-gray-500"
+                    onChange={(e) => updateSettings({ apiUrl: e.target.value })}
+                    placeholder="http://127.0.0.1:11434/v1"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono text-xs"
                   />
+                  <p className="text-[11px] text-gray-400 mt-1">OpenAI-compatible endpoint (e.g. Ollama: http://127.0.0.1:11434/v1, LM Studio: http://127.0.0.1:1234/v1)</p>
                 </div>
               )}
             </div>
@@ -601,13 +641,33 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
               {state.settings.editingProvider === 'local' && (
                 <div className="pt-2 border-t border-gray-100">
-                  <label className="block text-xs font-semibold text-gray-500 mb-1">Local Inference API URL (Uses same as drafting)</label>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs font-semibold text-gray-500">Local Inference API URL</label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ apiUrl: 'http://127.0.0.1:11434/v1' })}
+                        className={`text-[10px] px-2 py-0.5 rounded transition ${state.settings.apiUrl.includes('11434') ? 'bg-blue-100 text-blue-700 font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      >
+                        Ollama (11434)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSettings({ apiUrl: 'http://127.0.0.1:1234/v1' })}
+                        className={`text-[10px] px-2 py-0.5 rounded transition ${state.settings.apiUrl.includes('1234') ? 'bg-blue-100 text-blue-700 font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+                      >
+                        LM Studio (1234)
+                      </button>
+                    </div>
+                  </div>
                   <input
                     type="text"
                     value={state.settings.apiUrl}
-                    disabled
-                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-gray-50 text-gray-500 font-mono text-xs"
+                    onChange={(e) => updateSettings({ apiUrl: e.target.value })}
+                    placeholder="http://127.0.0.1:11434/v1"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono text-xs"
                   />
+                  <p className="text-[11px] text-gray-400 mt-1">OpenAI-compatible endpoint (e.g. Ollama: http://127.0.0.1:11434/v1, LM Studio: http://127.0.0.1:1234/v1)</p>
                 </div>
               )}
             </div>

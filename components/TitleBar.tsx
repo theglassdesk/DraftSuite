@@ -59,7 +59,7 @@ export function TitleBar({ currentTitle }: TitleBarProps) {
       }`}
     >
       {/* Left spacing/balancer */}
-      <div className="w-24 shrink-0 flex items-center app-no-drag" />
+      <div className="w-28 shrink-0 flex items-center app-no-drag" />
 
       {/* Center: Title / Window Drag Area */}
       <div className="flex-1 flex items-center justify-center text-xs font-medium text-slate-700/80 pointer-events-none truncate px-4">
@@ -67,15 +67,15 @@ export function TitleBar({ currentTitle }: TitleBarProps) {
       </div>
 
       {/* Right: Display Switcher (if secondary display detected) */}
-      <div className="w-24 shrink-0 flex items-center justify-end app-no-drag pr-1">
+      <div className="w-28 shrink-0 flex items-center justify-end app-no-drag pr-1">
         {displayCount > 1 && (
           <button
             onClick={handleMoveToNextDisplay}
-            className="flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:text-indigo-600 bg-white/70 hover:bg-white/95 rounded-md border border-white/60 shadow-2xs transition-all app-no-drag cursor-pointer"
+            className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:text-indigo-600 bg-white/75 hover:bg-white rounded border border-white/80 hover:border-slate-200/80 shadow-2xs transition-all whitespace-nowrap app-no-drag cursor-pointer"
             title="Move Window to Secondary Screen (⌘⌥→)"
           >
-            <Monitor size={12} className="text-indigo-600" />
-            <span>Move Screen</span>
+            <Monitor size={11} className="text-indigo-600" />
+            <span className="whitespace-nowrap">Move Screen</span>
           </button>
         )}
       </div>
