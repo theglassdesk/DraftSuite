@@ -265,6 +265,29 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     }
   };
 
+  const handleAddManualChapter = () => {
+    const nextChapterNumber = project.outline.length > 0
+      ? Math.max(...project.outline.map(o => o.chapterNumber)) + 1
+      : 1;
+    const newOutlineItem = {
+      id: crypto.randomUUID(),
+      chapterNumber: nextChapterNumber,
+      title: '',
+      summary: '',
+      pov: ''
+    };
+    const newChapter = {
+      id: crypto.randomUUID(),
+      chapterNumber: nextChapterNumber,
+      content: '',
+      status: 'pending' as const
+    };
+    updateProject(project.id, {
+      outline: [...project.outline, newOutlineItem],
+      chapters: [...project.chapters, newChapter]
+    });
+  };
+
   const handleGenerateBeats = async (chapNum: number) => {
     setBeatDraftingChapter(chapNum);
     setShowBeatModal(true);
@@ -851,43 +874,41 @@ ${formattedText}
             </section>
 
             {/* Step 2: Synopsis */}
-            {project.synopsis && (
-              <section className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-500">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded bg-purple-50 text-purple-500 flex items-center justify-center"><FileText size={14} /></div>
-                  <h3 className="font-medium text-slate-900">2. Expanded Synopsis</h3>
-                </div>
-                <textarea
-                  value={project.synopsis}
-                  onChange={e => updateProject(project.id, { synopsis: e.target.value })}
-                  className="w-full h-48 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:bg-white/60 shadow-sm resize-none"
-                />
-                <div className="flex justify-end gap-3 flex-wrap">
-                  {series && series.premise && (
-                    <button
-                      onClick={handleGenerateCharactersFromBible}
-                      disabled={loading === 'characters'}
-                      className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-slate-200/50 shadow-sm text-slate-800 text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                    >
-                      {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Library size={16} />}
-                      Generate Characters from Series Bible
-                    </button>
-                  )}
+            <section className="space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded bg-purple-50 text-purple-500 flex items-center justify-center"><FileText size={14} /></div>
+                <h3 className="font-medium text-slate-900">2. Expanded Synopsis</h3>
+              </div>
+              <textarea
+                value={project.synopsis}
+                onChange={e => updateProject(project.id, { synopsis: e.target.value })}
+                placeholder="Write or paste your expanded synopsis here, or generate one from your premise above..."
+                className="w-full h-48 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:bg-white/60 shadow-sm resize-none"
+              />
+              <div className="flex justify-end gap-3 flex-wrap">
+                {series && series.premise && (
                   <button
-                    onClick={handleGenerateCharacters}
-                    disabled={loading === 'characters' || !project.synopsis}
-                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                    onClick={handleGenerateCharactersFromBible}
+                    disabled={loading === 'characters'}
+                    className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-slate-200/50 shadow-sm text-slate-800 text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
                   >
-                    {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                    Generate Characters
+                    {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Library size={16} />}
+                    Generate Characters from Series Bible
                   </button>
-                </div>
-              </section>
-            )}
+                )}
+                <button
+                  onClick={handleGenerateCharacters}
+                  disabled={loading === 'characters' || !project.synopsis}
+                  className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                >
+                  {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                  Generate Characters
+                </button>
+              </div>
+            </section>
 
             {/* Step 3: Characters */}
-            {(project.synopsis || (series && series.premise)) && (
-              <section className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-500">
+            <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-6 h-6 rounded bg-emerald-50 text-emerald-500 flex items-center justify-center">
@@ -1215,6 +1236,8 @@ ${formattedText}
                         <Plus size={16} /> Add Another Character
                       </button>
                     </div>
+                  </>
+                )}
 
                     <div className="mt-6 pt-4 border-t border-white/20">
                       <h4 className="font-medium text-slate-900 text-sm mb-2">Outline Configuration</h4>
@@ -1267,7 +1290,14 @@ ${formattedText}
                           <p className="text-[10px] text-slate-500 mt-1">If provided, the AI will map the chapters to these beats.</p>
                         </div>
                       </div>
-                      <div className="flex justify-end">
+                      <div className="flex justify-end gap-3 flex-wrap">
+                        <button
+                          onClick={handleAddManualChapter}
+                          className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg transition-colors"
+                        >
+                          <Plus size={16} />
+                          Add Chapter Manually
+                        </button>
                         <button
                           onClick={handleGenerateOutline}
                           disabled={loading === 'outline'}
@@ -1278,10 +1308,7 @@ ${formattedText}
                         </button>
                       </div>
                     </div>
-                  </>
-                )}
               </section>
-            )}
 
             {/* Step 4: Outline */}
             {project.outline.length > 0 && (
@@ -1335,15 +1362,24 @@ ${formattedText}
                     </div>
                   ))}
                 </div>
-                <div className="flex justify-between items-center pt-4">
-                  <button
-                    onClick={handleContinueOutline}
-                    disabled={loading === 'continue-outline'}
-                    className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                  >
-                    {loading === 'continue-outline' ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                    Add More Chapters
-                  </button>
+                <div className="flex justify-between items-center pt-4 gap-3 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      onClick={handleAddManualChapter}
+                      className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg transition-colors"
+                    >
+                      <Plus size={16} />
+                      Add Chapter Manually
+                    </button>
+                    <button
+                      onClick={handleContinueOutline}
+                      disabled={loading === 'continue-outline'}
+                      className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                    >
+                      {loading === 'continue-outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                      Generate More Chapters
+                    </button>
+                  </div>
 
                   <button
                     onClick={() => setActiveTab('drafting')}

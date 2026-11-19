@@ -642,11 +642,11 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
                 : 'bg-white/60 border border-white/60 text-slate-800 rounded-bl-sm shadow-sm'
                 }`}>
                 {msg.role === 'user' ? (
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
+                  <div className="whitespace-pre-wrap select-text">{msg.content}</div>
                 ) : (
-                  <div className="text-slate-800">
+                  <div className="text-slate-800 select-text">
                     {renderMarkdown(msg.content)}
-                    <div className="mt-2.5 pt-2 border-t border-slate-200/50 flex justify-end">
+                    <div className="mt-2.5 pt-2 border-t border-slate-200/50 flex justify-end select-none">
                       <button
                         onClick={() => handleCopyMessage(msg.content, i)}
                         className="flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-indigo-600 transition-colors py-1 px-2 rounded-md hover:bg-slate-100/80 cursor-pointer"
