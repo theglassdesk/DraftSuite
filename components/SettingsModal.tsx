@@ -456,6 +456,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <p className="text-[11px] text-gray-400 mt-1">OpenAI-compatible endpoint (e.g. Ollama: http://127.0.0.1:11434/v1, LM Studio: http://127.0.0.1:1234/v1)</p>
                 </div>
               )}
+              <p className="text-[10px] text-slate-500 mt-1.5">
+                Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
+              </p>
             </div>
 
             <div>
@@ -494,6 +497,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   ✓ Detected {draftingModels.length} local model{draftingModels.length > 1 ? 's' : ''}: {draftingModels.map(m => m.id).join(', ')}
                 </p>
               )}
+              <p className="text-[10px] text-slate-500 mt-1.5">
+                Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
+              </p>
             </div>
             
             <div>
@@ -568,6 +574,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <p className="text-[11px] text-gray-400 mt-1">OpenAI-compatible endpoint (e.g. Ollama: http://127.0.0.1:11434/v1, LM Studio: http://127.0.0.1:1234/v1)</p>
                 </div>
               )}
+              <p className="text-[10px] text-slate-500 mt-1.5">
+                Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
+              </p>
             </div>
 
             <div>
@@ -606,6 +615,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   ✓ Detected {chatModels.length} local model{chatModels.length > 1 ? 's' : ''}: {chatModels.map(m => m.id).join(', ')}
                 </p>
               )}
+              <p className="text-[10px] text-slate-500 mt-1.5">
+                Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
+              </p>
             </div>
           </div>
 
@@ -670,6 +682,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <p className="text-[11px] text-gray-400 mt-1">OpenAI-compatible endpoint (e.g. Ollama: http://127.0.0.1:11434/v1, LM Studio: http://127.0.0.1:1234/v1)</p>
                 </div>
               )}
+              <p className="text-[10px] text-slate-500 mt-1.5">
+                Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
+              </p>
             </div>
 
             <div>
@@ -708,6 +723,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   ✓ Detected {editingModels.length} local model{editingModels.length > 1 ? 's' : ''}: {editingModels.map(m => m.id).join(', ')}
                 </p>
               )}
+              <p className="text-[10px] text-slate-500 mt-1.5">
+                Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
+              </p>
             </div>
 
             <div>

@@ -6,10 +6,67 @@ import { NextRequest, NextResponse } from "next/server";
 export const maxDuration = 600; // 10 minutes max duration for local model inference and Next.js route handlers
 export const dynamic = 'force-dynamic';
 
+type SendSSE = (payload: Record<string, any>) => void;
+
+function createSSEResponse(producer: (send: SendSSE) => Promise<void>) {
+  const encoder = new TextEncoder();
+  const readable = new ReadableStream({
+    async start(controller) {
+      const send: SendSSE = (payload) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+      };
+      try {
+        await producer(send);
+        controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
+      } catch (err: any) {
+        const errMsg = err?.message || String(err);
+        send({ error: errMsg });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(readable, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+    },
+  });
+}
+
+async function streamOpenAICompatible(
+  client: OpenAI,
+  params: { model: string; messages: any; temperature: number; max_tokens?: number },
+  send: SendSSE,
+  signal?: AbortSignal
+) {
+  const completion: any = await client.chat.completions.create(
+    {
+      model: params.model,
+      messages: params.messages,
+      temperature: params.temperature,
+      max_tokens: params.max_tokens || undefined,
+      stream: true,
+    },
+    signal ? { signal } : undefined
+  );
+
+  for await (const chunk of completion) {
+    const delta = chunk?.choices?.[0]?.delta;
+    if (delta?.content) {
+      send({ delta: delta.content });
+    } else if (delta?.reasoning || delta?.thinking) {
+      send({ thinking: true });
+    }
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { model, messages, temperature = 0.7, max_tokens, provider } = body;
+    const { model, messages, temperature = 0.7, max_tokens, provider, stream = false } = body;
     const headerKey = req.headers.get('x-api-key') || undefined;
     const clientKey = body.apiKey || headerKey;
 
@@ -52,7 +109,7 @@ export async function POST(req: NextRequest) {
             messages,
             temperature,
             ...(max_tokens ? { max_tokens } : {}),
-            stream: false
+            stream: Boolean(stream)
           }),
           signal: timeoutController.signal
         });
@@ -72,6 +129,40 @@ export async function POST(req: NextRequest) {
           }
 
           throw new Error(`Local model server error (${localRes.status}): ${parsedErr}`);
+        }
+
+        if (stream && localRes.body) {
+          const reader = localRes.body.getReader();
+          const decoder = new TextDecoder();
+          return createSSEResponse(async (send) => {
+            let buffer = '';
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop() || '';
+                for (const rawLine of lines) {
+                  const line = rawLine.trim();
+                  if (!line) continue;
+                  const payloadStr = line.startsWith('data:') ? line.slice(5).trim() : line;
+                  if (payloadStr === '[DONE]') return;
+                  try {
+                    const parsed = JSON.parse(payloadStr);
+                    const delta = parsed?.choices?.[0]?.delta?.content ?? parsed?.message?.content;
+                    if (delta) {
+                      send({ delta });
+                    }
+                  } catch {
+                    // ignore partial/non-JSON lines
+                  }
+                }
+              }
+            } finally {
+              reader.releaseLock();
+            }
+          });
         }
 
         const data = await localRes.json();
@@ -157,13 +248,35 @@ export async function POST(req: NextRequest) {
       const anthropic = new Anthropic({ apiKey });
       // Extract system message
       let system = "";
-      const filteredMessages = [];
+      const filteredMessages: any[] = [];
       for (const msg of messages) {
         if (msg.role === 'system') {
           system += msg.content + "\n";
         } else {
           filteredMessages.push({ role: msg.role === 'assistant' ? 'assistant' : 'user', content: msg.content });
         }
+      }
+
+      if (stream) {
+        return createSSEResponse(async (send) => {
+          const anthropicStream = await anthropic.messages.create(
+            {
+              model: model || "claude-3-5-sonnet-20241022",
+              system: system || undefined,
+              messages: filteredMessages as any,
+              temperature: temperature,
+              max_tokens: max_tokens || 8000,
+              stream: true,
+            },
+            req.signal ? { signal: req.signal } : undefined
+          );
+
+          for await (const event of anthropicStream as any) {
+            if (event?.type === 'content_block_delta' && event?.delta?.type === 'text_delta' && event.delta.text) {
+              send({ delta: event.delta.text });
+            }
+          }
+        });
       }
 
       const response = await anthropic.messages.create({
@@ -207,6 +320,22 @@ export async function POST(req: NextRequest) {
         baseURL: "https://openrouter.ai/api/v1",
         apiKey,
       });
+
+      if (stream) {
+        return createSSEResponse((send) =>
+          streamOpenAICompatible(
+            openai,
+            {
+              model: model || "openai/gpt-4o",
+              messages,
+              temperature,
+              max_tokens,
+            },
+            send,
+            req.signal
+          )
+        );
+      }
 
       const response: any = await openai.chat.completions.create({
         model: model || "openai/gpt-4o",
@@ -257,6 +386,22 @@ export async function POST(req: NextRequest) {
         apiKey,
       });
 
+      if (stream) {
+        return createSSEResponse((send) =>
+          streamOpenAICompatible(
+            openai,
+            {
+              model: model || "gpt-4o",
+              messages,
+              temperature,
+              max_tokens,
+            },
+            send,
+            req.signal
+          )
+        );
+      }
+
       const response: any = await openai.chat.completions.create({
         model: model || "gpt-4o",
         messages: messages,
@@ -306,7 +451,7 @@ export async function POST(req: NextRequest) {
     
     // Convert OpenAI messages format to Gemini format
     let systemInstruction = "";
-    const contents = [];
+    const contents: any[] = [];
 
     for (const msg of messages) {
       if (msg.role === 'system') {
@@ -317,6 +462,26 @@ export async function POST(req: NextRequest) {
           parts: [{ text: msg.content }]
         });
       }
+    }
+
+    if (stream) {
+      return createSSEResponse(async (send) => {
+        const geminiStream = await ai.models.generateContentStream({
+          model: (model === 'local-model' || !model) ? 'gemini-2.5-flash' : model,
+          contents: contents,
+          config: {
+            systemInstruction: systemInstruction || undefined,
+            temperature: temperature,
+            maxOutputTokens: max_tokens || undefined,
+          }
+        });
+
+        for await (const chunk of geminiStream as any) {
+          if (chunk?.text) {
+            send({ delta: chunk.text });
+          }
+        }
+      });
     }
 
     const response: any = await ai.models.generateContent({

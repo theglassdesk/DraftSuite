@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '@/lib/store';
 import { generateSynopsis, generateCharacters, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate } from '@/lib/inference';
+import { useElapsedTimer, formatElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { Loader2, Play, Check, ChevronRight, ChevronDown, FileText, Users, ListTree, BookOpen, PenTool, Wand2, Download, Plus, Trash2, MessageSquare, Layers, User, X, Library, Upload } from 'lucide-react';
 import { EditingTab } from './EditingTab';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
@@ -30,6 +31,11 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   const [beatsLoading, setBeatsLoading] = useState(false);
   const [generatedBeats, setGeneratedBeats] = useState("");
   const [beatsError, setBeatsError] = useState<string | null>(null);
+
+  // Streaming & elapsed timer state
+  const [streamingSynopsis, setStreamingSynopsis] = useState<string | null>(null);
+  const [streamingChapter, setStreamingChapter] = useState<{ chapNum: number; content: string } | null>(null);
+  const elapsedSeconds = useElapsedTimer(loading !== null || beatsLoading);
 
   // Download menu dropdown states
   const [showDownloadDraftMenu, setShowDownloadDraftMenu] = useState(false);
@@ -109,13 +115,25 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   const handleGenerateSynopsis = async () => {
     setLoading('synopsis');
     setError(null);
+    setStreamingSynopsis('');
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const result = await generateSynopsis(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.title, project.premise, state.settings.draftingProvider, seriesContext, draftingApiKey);
+      const result = await generateSynopsis(
+        endpointURL,
+        state.settings.draftingModel,
+        effectiveSystemPrompt,
+        project.title,
+        project.premise,
+        state.settings.draftingProvider,
+        seriesContext,
+        draftingApiKey,
+        (_delta, fullText) => setStreamingSynopsis(fullText)
+      );
       updateProject(project.id, { synopsis: result });
     } catch (e: any) {
       setError(e.message);
     } finally {
+      setStreamingSynopsis(null);
       setLoading(null);
     }
   };
@@ -145,6 +163,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     } catch (e: any) {
       setError(e.message);
     } finally {
+      setStreamingChapter(null);
       setLoading(null);
     }
   };
@@ -184,6 +203,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     } catch (e: any) {
       setError(e.message);
     } finally {
+      setStreamingChapter(null);
       setLoading(null);
     }
   };
@@ -220,6 +240,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     } catch (e: any) {
       setError(e.message);
     } finally {
+      setStreamingChapter(null);
       setLoading(null);
     }
   };
@@ -261,6 +282,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     } catch (e: any) {
       setError(e.message);
     } finally {
+      setStreamingChapter(null);
       setLoading(null);
     }
   };
@@ -330,7 +352,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         project.storySoFar,
         project.sampleProse,
         project.reservedLocations,
-        draftingApiKey
+        draftingApiKey,
+        (_delta, fullText) => setGeneratedBeats(fullText)
       );
 
       setGeneratedBeats(result);
@@ -344,6 +367,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   const handleGenerateChapter = async (chapNum: number, approvedBeats?: string) => {
     setLoading(`chapter-${chapNum}`);
     setError(null);
+    setStreamingChapter({ chapNum, content: '' });
     updateProject(project.id, {
       chapters: project.chapters.map(c => c.chapterNumber === chapNum ? { ...c, status: 'generating' } : c)
     });
@@ -391,7 +415,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         approvedBeats,
         undefined,
         undefined,
-        draftingApiKey
+        draftingApiKey,
+        (_delta, fullText) => setStreamingChapter({ chapNum, content: fullText })
       );
 
       // Automatically update the Story So Far
@@ -421,6 +446,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         chapters: project.chapters.map(c => c.chapterNumber === chapNum ? { ...c, status: 'pending' } : c)
       });
     } finally {
+      setStreamingChapter(null);
       setLoading(null);
     }
   };
@@ -435,6 +461,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     } catch (e: any) {
       setError(e.message);
     } finally {
+      setStreamingChapter(null);
       setLoading(null);
     }
   };
@@ -861,15 +888,20 @@ ${formattedText}
                 </div>
               )}
 
-              <div className="flex justify-end mt-2">
+              <div className="flex flex-col items-end gap-1 mt-2">
                 <button
                   onClick={handleGenerateSynopsis}
                   disabled={loading === 'synopsis' || !project.premise}
                   className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
                 >
                   {loading === 'synopsis' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                  Generate Synopsis
+                  {loading === 'synopsis'
+                    ? (streamingSynopsis ? `Streaming Synopsis... (${formatElapsedSeconds(elapsedSeconds)})` : `Thinking... (${formatElapsedSeconds(elapsedSeconds)})`)
+                    : 'Generate Synopsis'}
                 </button>
+                {loading === 'synopsis' && !streamingSynopsis && (
+                  <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes before text appears.</p>
+                )}
               </div>
             </section>
 
@@ -880,30 +912,36 @@ ${formattedText}
                 <h3 className="font-medium text-slate-900">2. Expanded Synopsis</h3>
               </div>
               <textarea
-                value={project.synopsis}
+                value={streamingSynopsis !== null ? streamingSynopsis : project.synopsis}
                 onChange={e => updateProject(project.id, { synopsis: e.target.value })}
+                readOnly={loading === 'synopsis'}
                 placeholder="Write or paste your expanded synopsis here, or generate one from your premise above..."
                 className="w-full h-48 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:bg-white/60 shadow-sm resize-none"
               />
-              <div className="flex justify-end gap-3 flex-wrap">
-                {series && series.premise && (
+              <div className="flex flex-col items-end gap-1">
+                <div className="flex justify-end gap-3 flex-wrap">
+                  {series && series.premise && (
+                    <button
+                      onClick={handleGenerateCharactersFromBible}
+                      disabled={loading === 'characters'}
+                      className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-slate-200/50 shadow-sm text-slate-800 text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                    >
+                      {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Library size={16} />}
+                      {loading === 'characters' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters from Series Bible'}
+                    </button>
+                  )}
                   <button
-                    onClick={handleGenerateCharactersFromBible}
-                    disabled={loading === 'characters'}
-                    className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-slate-200/50 shadow-sm text-slate-800 text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                    onClick={handleGenerateCharacters}
+                    disabled={loading === 'characters' || !project.synopsis}
+                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
                   >
-                    {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Library size={16} />}
-                    Generate Characters from Series Bible
+                    {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                    {loading === 'characters' ? `Generating Characters... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters'}
                   </button>
+                </div>
+                {loading === 'characters' && (
+                  <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes to finish structured JSON.</p>
                 )}
-                <button
-                  onClick={handleGenerateCharacters}
-                  disabled={loading === 'characters' || !project.synopsis}
-                  className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                >
-                  {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                  Generate Characters
-                </button>
               </div>
             </section>
 
@@ -1290,22 +1328,27 @@ ${formattedText}
                           <p className="text-[10px] text-slate-500 mt-1">If provided, the AI will map the chapters to these beats.</p>
                         </div>
                       </div>
-                      <div className="flex justify-end gap-3 flex-wrap">
-                        <button
-                          onClick={handleAddManualChapter}
-                          className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg transition-colors"
-                        >
-                          <Plus size={16} />
-                          Add Chapter Manually
-                        </button>
-                        <button
-                          onClick={handleGenerateOutline}
-                          disabled={loading === 'outline'}
-                          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                        >
-                          {loading === 'outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                          Generate Outline
-                        </button>
+                      <div className="flex flex-col items-end gap-1">
+                        <div className="flex justify-end gap-3 flex-wrap">
+                          <button
+                            onClick={handleAddManualChapter}
+                            className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg transition-colors"
+                          >
+                            <Plus size={16} />
+                            Add Chapter Manually
+                          </button>
+                          <button
+                            onClick={handleGenerateOutline}
+                            disabled={loading === 'outline'}
+                            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                          >
+                            {loading === 'outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                            {loading === 'outline' ? `Generating Outline... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Outline'}
+                          </button>
+                        </div>
+                        {loading === 'outline' && (
+                          <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes to finish structured JSON.</p>
+                        )}
                       </div>
                     </div>
               </section>
@@ -1377,7 +1420,7 @@ ${formattedText}
                       className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
                     >
                       {loading === 'continue-outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                      Generate More Chapters
+                      {loading === 'continue-outline' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate More Chapters'}
                     </button>
                   </div>
 
@@ -1531,12 +1574,24 @@ ${formattedText}
                     </div>
 
                     <div className="flex-1 min-h-0 overflow-hidden p-6 relative group">
-                      {loading === `chapter-${selectedChapter}` ? (
-                        <div className="absolute inset-0 bg-white/40 backdrop-blur-sm flex flex-col items-center justify-center z-10">
+                      {loading === `chapter-${selectedChapter}` && !(streamingChapter?.chapNum === selectedChapter && streamingChapter.content) ? (
+                        <div className="absolute inset-0 bg-white/40 backdrop-blur-sm flex flex-col items-center justify-center z-10 px-6 text-center">
                           <Loader2 className="h-8 w-8 text-indigo-500 animate-spin mb-4" />
-                          <p className="text-sm font-medium text-slate-700 animate-pulse">Generating Chapter {selectedChapter}...</p>
+                          <p className="text-sm font-medium text-slate-700">
+                            Generating Chapter {selectedChapter}... ({formatElapsedSeconds(elapsedSeconds)})
+                          </p>
+                          <p className="text-xs text-slate-500 mt-1.5 max-w-sm">
+                            Thinking/reasoning models may take a couple of minutes before text appears.
+                          </p>
                         </div>
                       ) : null}
+
+                      {loading === `chapter-${selectedChapter}` && streamingChapter?.chapNum === selectedChapter && streamingChapter.content && (
+                        <div className="absolute top-3 right-6 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50/95 border border-indigo-200/70 text-indigo-700 text-xs font-medium shadow-xs">
+                          <Loader2 size={12} className="animate-spin" />
+                          <span>Streaming... ({formatElapsedSeconds(elapsedSeconds)})</span>
+                        </div>
+                      )}
 
                       <div className="relative w-full h-full">
                         {/* Fake Highlight Backdrop */}
@@ -1550,13 +1605,14 @@ ${formattedText}
                               <mark className="bg-indigo-200/70 text-transparent rounded-sm">{data.content.substring(selectionRange.start, selectionRange.end)}</mark>
                               {data.content.substring(selectionRange.end)}
                             </>
-                          ) : data?.content}
+                          ) : (streamingChapter?.chapNum === selectedChapter && streamingChapter.content ? streamingChapter.content : data?.content)}
                         </div>
 
                         <textarea
                           ref={textareaRef}
                           onScroll={handleTextareaScroll}
-                          value={data?.content || ''}
+                          value={streamingChapter?.chapNum === selectedChapter && streamingChapter.content ? streamingChapter.content : (data?.content || '')}
+                          readOnly={loading === `chapter-${selectedChapter}`}
                           onChange={(e) => {
                             const val = e.target.value;
                             const status = val.trim() === '' ? 'pending' : (data?.status === 'pending' ? 'drafted' : data?.status || 'drafted');
@@ -1730,10 +1786,15 @@ ${formattedText}
 
             {/* Modal Content */}
             <div className="p-6 overflow-y-auto flex-1 space-y-4">
-              {beatsLoading ? (
-                <div className="flex flex-col items-center justify-center py-12 space-y-3">
+              {beatsLoading && !generatedBeats ? (
+                <div className="flex flex-col items-center justify-center py-12 space-y-3 text-center">
                   <Loader2 className="h-8 w-8 text-indigo-500 animate-spin" />
-                  <p className="text-sm font-medium text-slate-700 animate-pulse">Generating Beat Plan...</p>
+                  <p className="text-sm font-medium text-slate-700">
+                    Generating Beat Plan... ({formatElapsedSeconds(elapsedSeconds)})
+                  </p>
+                  <p className="text-xs text-slate-500 max-w-sm">
+                    Thinking/reasoning models may take a couple of minutes before text appears.
+                  </p>
                 </div>
               ) : beatsError ? (
                 <div className="bg-rose-50 border border-rose-100 text-rose-800 rounded-xl p-4 text-sm">
@@ -1752,12 +1813,21 @@ ${formattedText}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                      Proposed Beats Plan & Confirmation
-                    </label>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                        Proposed Beats Plan & Confirmation
+                      </label>
+                      {beatsLoading && (
+                        <span className="flex items-center gap-1.5 text-xs text-indigo-600 font-medium">
+                          <Loader2 size={12} className="animate-spin" />
+                          Streaming... ({formatElapsedSeconds(elapsedSeconds)})
+                        </span>
+                      )}
+                    </div>
                     <textarea
                       value={generatedBeats}
                       onChange={(e) => setGeneratedBeats(e.target.value)}
+                      readOnly={beatsLoading}
                       className="w-full h-80 p-3 text-sm font-mono border border-slate-200 rounded-xl bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all resize-y leading-relaxed animate-none"
                       placeholder="Beats plan..."
                     />

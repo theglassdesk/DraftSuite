@@ -14,7 +14,8 @@ export async function generateChatCompletion(
   provider?: string,
   signal?: AbortSignal,
   timeoutMs?: number,
-  apiKey?: string
+  apiKey?: string,
+  onChunk?: (delta: string, fullText: string) => void
 ) {
   let timerId: NodeJS.Timeout | null = null;
   let isTimedOut = false;
@@ -54,7 +55,8 @@ export async function generateChatCompletion(
         ...(max_tokens && { max_tokens }),
         ...(provider && { provider }),
         ...(apiKey && { apiKey }),
-        ...(localApiUrl ? { apiUrl: localApiUrl } : {})
+        ...(localApiUrl ? { apiUrl: localApiUrl } : {}),
+        ...(onChunk ? { stream: true } : {})
       }),
       signal: controller.signal
     });
@@ -75,13 +77,51 @@ export async function generateChatCompletion(
       throw new Error(`API Error (${res.status}): ${parsedErr}`);
     }
 
-    const data = await res.json();
-    if (data.error) {
-      const errDetail = typeof data.error === 'string' ? data.error : JSON.stringify(data.error);
-      throw new Error(`API Error: ${errDetail}`);
-    }
+    let content = '';
 
-    const content = data.choices?.[0]?.message?.content || '';
+    if (onChunk && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line || !line.startsWith('data:')) continue;
+            const payloadStr = line.slice(5).trim();
+            if (payloadStr === '[DONE]') continue;
+            let parsed: any;
+            try {
+              parsed = JSON.parse(payloadStr);
+            } catch {
+              continue;
+            }
+            if (parsed.error) {
+              throw new Error(`API Error: ${parsed.error}`);
+            }
+            if (parsed.delta) {
+              content += parsed.delta;
+              onChunk(parsed.delta, content);
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    } else {
+      const data = await res.json();
+      if (data.error) {
+        const errDetail = typeof data.error === 'string' ? data.error : JSON.stringify(data.error);
+        throw new Error(`API Error: ${errDetail}`);
+      }
+
+      content = data.choices?.[0]?.message?.content || '';
+    }
 
     if (!content || !content.trim()) {
       throw new Error(`The AI model (${model}) returned an empty response. This can happen if the provider filters the output, encounters an internal error, or runs out of tokens.`);
@@ -311,12 +351,12 @@ const PLANNING_SYSTEM_PROMPT = `You are an expert fiction planning agent and str
 
 const TITLE_SYSTEM_PROMPT = `You are an expert fiction planning agent and structural editor. Your job is to help plan, structure, and package commercial fiction. You specialize in genres with strong reader expectations, specifically dark romance, psychological thrillers, and small town contemporary romance/western romance. When you create the book title, you must match the conventions of the requested genre. A small town romance title needs a cozy, community focused feel. A dark romance or thriller requires an intense or ominous tone. Keep titles memorable and under five words.`;
 
-export async function generateSynopsis(apiUrl: string, model: string, systemPrompt: string, title: string, premise: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string) {
+export async function generateSynopsis(apiUrl: string, model: string, systemPrompt: string, title: string, premise: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string, onChunk?: (delta: string, fullText: string) => void) {
   const messages: Message[] = [
     { role: 'system', content: PLANNING_SYSTEM_PROMPT },
     { role: 'user', content: `Write a detailed 2-3 paragraph synopsis for a novel titled "${title}".\n\nPremise: ${premise}${buildSeriesContextString(seriesContext)}\n\nDo not include any pleasantries, just the synopsis text.` }
   ];
-  return generateChatCompletion(apiUrl, model, messages, 0.8, 1500, provider, undefined, undefined, apiKey);
+  return generateChatCompletion(apiUrl, model, messages, 0.8, 1500, provider, undefined, undefined, apiKey, onChunk);
 }
 
 export async function generateTitle(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string) {
@@ -494,7 +534,8 @@ export async function generateChapterBeats(
   storySoFar?: string,
   sampleProse?: string,
   reservedLocations?: string,
-  apiKey?: string
+  apiKey?: string,
+  onChunk?: (delta: string, fullText: string) => void
 ) {
   const chapterDef = outline.find(c => c.chapterNumber === chapterNumber);
   if (!chapterDef) throw new Error("Chapter not found in outline");
@@ -579,7 +620,7 @@ export async function generateChapterBeats(
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.6, undefined, provider, undefined, undefined, apiKey);
+  return generateChatCompletion(apiUrl, model, messages, 0.6, undefined, provider, undefined, undefined, apiKey, onChunk);
 }
 
 export async function generateChapter(
@@ -602,7 +643,8 @@ export async function generateChapter(
   approvedBeats?: string,
   signal?: AbortSignal,
   timeoutMs?: number,
-  apiKey?: string
+  apiKey?: string,
+  onChunk?: (delta: string, fullText: string) => void
 ) {
   const chapterDef = outline.find(c => c.chapterNumber === chapterNumber);
   if (!chapterDef) throw new Error("Chapter not found in outline");
@@ -720,7 +762,7 @@ export async function generateChapter(
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.85, undefined, provider, signal, timeoutMs, apiKey);
+  return generateChatCompletion(apiUrl, model, messages, 0.85, undefined, provider, signal, timeoutMs, apiKey, onChunk);
 }
 
 export async function generateInlineEdit(

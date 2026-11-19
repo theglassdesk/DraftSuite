@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useStore, ChatAttachment } from '@/lib/store';
 import { generateChatCompletion } from '@/lib/inference';
+import { useElapsedTimer, formatElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { Loader2, Send, Book, Bot, User, Copy, Download, Trash2, Check, MessageSquare, Square, Paperclip, FileText, X, Eye } from 'lucide-react';
 
 interface Token {
@@ -270,6 +271,8 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
   const { state, updateChatSession, createChatSession } = useStore();
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [streamingContent, setStreamingContent] = useState('');
+  const elapsedSeconds = useElapsedTimer(isLoading);
   const [copied, setCopied] = useState(false);
   const [copiedMessageIdx, setCopiedMessageIdx] = useState<number | null>(null);
   const [previewAttachment, setPreviewAttachment] = useState<ChatAttachment | null>(null);
@@ -465,6 +468,7 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
 
       const chatApiKey = state.settings.apiKeys?.[state.settings.chatProvider as keyof typeof state.settings.apiKeys] || '';
       const chatTimeoutMs = (state.settings.requestTimeoutMinutes || 10) * 60 * 1000;
+      setStreamingContent('');
 
       const response = await generateChatCompletion(
         endpointURL,
@@ -475,7 +479,8 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
         state.settings.chatProvider,
         controller.signal,
         chatTimeoutMs,
-        chatApiKey
+        chatApiKey,
+        (_delta, fullText) => setStreamingContent(fullText)
       );
 
       updateChatSession(currentSession.id, { messages: [
@@ -483,7 +488,7 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
         { role: 'assistant', content: response }
       ]});
     } catch (error: any) {
-      if (error.name === 'AbortError') {
+      if (error.name === 'AbortError' || error.message === 'Request cancelled by user.') {
         console.log("Chat response generation cancelled by user.");
       } else {
         console.error("Chat Error:", error);
@@ -494,6 +499,7 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
       }
     } finally {
       setIsLoading(false);
+      setStreamingContent('');
       abortControllerRef.current = null;
     }
   };
@@ -676,24 +682,53 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
             </div>
           ))}
           {isLoading && (
-            <div className="flex gap-4 max-w-3xl mx-auto justify-start items-center">
+            <div className="flex gap-4 max-w-3xl mx-auto justify-start items-start">
               <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
                 <Bot size={16} className="text-indigo-600" />
               </div>
-              <div className="px-5 py-3.5 rounded-2xl bg-white/60 border border-white/60 text-slate-800 rounded-bl-sm shadow-sm flex items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin text-indigo-500" />
-                  <span className="text-sm text-slate-500">Thinking...</span>
+              {streamingContent ? (
+                <div className="px-5 py-3.5 rounded-2xl text-sm leading-relaxed bg-white/60 border border-white/60 text-slate-800 rounded-bl-sm shadow-sm">
+                  <div className="text-slate-800 select-text">
+                    {renderMarkdown(streamingContent)}
+                    <div className="mt-2.5 pt-2 border-t border-slate-200/50 flex items-center justify-between gap-3 select-none">
+                      <span className="flex items-center gap-1.5 text-xs text-slate-400">
+                        <Loader2 size={12} className="animate-spin text-indigo-500" />
+                        Streaming... ({formatElapsedSeconds(elapsedSeconds)})
+                      </span>
+                      <button
+                        onClick={handleCancel}
+                        className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                        title="Cancel chat response (Esc)"
+                      >
+                        <Square size={10} className="fill-current text-slate-500" />
+                        <span>Stop</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  onClick={handleCancel}
-                  className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer ml-1"
-                  title="Cancel chat response (Esc)"
-                >
-                  <Square size={10} className="fill-current text-slate-500" />
-                  <span>Stop</span>
-                </button>
-              </div>
+              ) : (
+                <div className="px-5 py-3.5 rounded-2xl bg-white/60 border border-white/60 text-slate-800 rounded-bl-sm shadow-sm flex flex-col gap-1.5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <Loader2 size={14} className="animate-spin text-indigo-500" />
+                      <span className="text-sm text-slate-600">
+                        Thinking... ({formatElapsedSeconds(elapsedSeconds)})
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleCancel}
+                      className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer ml-1"
+                      title="Cancel chat response (Esc)"
+                    >
+                      <Square size={10} className="fill-current text-slate-500" />
+                      <span>Stop</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Thinking/reasoning models may take a couple of minutes before text appears.
+                  </p>
+                </div>
+              )}
             </div>
           )}
           <div ref={messagesEndRef} className="h-4" />
