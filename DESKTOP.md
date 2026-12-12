@@ -1,6 +1,6 @@
-# AutoNovel Cross-Platform Desktop App (Electron)
+# DraftSuite Cross-Platform Desktop App (Electron)
 
-AutoNovel is fully configured as a cross-platform desktop application powered by **Electron** and **Next.js**.
+DraftSuite is fully configured as a cross-platform desktop application powered by **Electron** and **Next.js**.
 
 ---
 
@@ -25,7 +25,7 @@ npm run electron:dev
 
 ## 📦 Packaging & Building Installers
 
-AutoNovel uses `electron-builder` to produce native installer packages for macOS, Windows, and Linux.
+DraftSuite uses `electron-builder` to produce native installer packages for macOS, Windows, and Linux.
 
 ### Build All Packages
 ```bash
@@ -40,9 +40,9 @@ Targeting Apple Silicon (M1/M2/M3/M4) and Intel (`arm64`, `x64`):
 npm run electron:build:mac
 ```
 Output located in `dist-electron/`:
-- `AutoNovel-0.1.0-arm64.dmg`
-- `AutoNovel-0.1.0-x64.dmg`
-- `AutoNovel-0.1.0-mac.zip`
+- `DraftSuite-0.1.0-arm64.dmg`
+- `DraftSuite-0.1.0-x64.dmg`
+- `DraftSuite-0.1.0-mac.zip`
 
 #### 🪟 Windows (`.exe` NSIS Installer & Portable)
 Targeting Windows 10/11 (`x64`, `arm64`):
@@ -50,8 +50,8 @@ Targeting Windows 10/11 (`x64`, `arm64`):
 npm run electron:build:win
 ```
 Output located in `dist-electron/`:
-- `AutoNovel Setup 0.1.0.exe` (Interactive NSIS Setup)
-- `AutoNovel 0.1.0 Portable.exe`
+- `DraftSuite Setup 0.1.0.exe` (Interactive NSIS Setup)
+- `DraftSuite 0.1.0 Portable.exe`
 
 #### 🐧 Linux (`.AppImage` & `.deb`)
 Targeting modern Linux distributions (Ubuntu, Debian, Fedora, Arch):
@@ -59,8 +59,8 @@ Targeting modern Linux distributions (Ubuntu, Debian, Fedora, Arch):
 npm run electron:build:linux
 ```
 Output located in `dist-electron/`:
-- `AutoNovel-0.1.0.AppImage` (Universal executable)
-- `autonovel_0.1.0_amd64.deb` (Debian/Ubuntu package)
+- `DraftSuite-0.1.0.AppImage` (Universal executable)
+- `draftsuite_0.1.0_amd64.deb` (Debian/Ubuntu package)
 
 ---
 
