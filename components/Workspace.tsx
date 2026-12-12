@@ -2,14 +2,17 @@
  
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '@/lib/store';
+import { useAICapabilities } from '@/hooks/useAICapabilities';
 import { generateSynopsis, generateCharacters, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate } from '@/lib/inference';
 import { useElapsedTimer, formatElapsedSeconds } from '@/hooks/useElapsedTimer';
-import { Loader2, Play, Check, ChevronRight, ChevronDown, FileText, Users, ListTree, BookOpen, PenTool, Wand2, Download, Plus, Trash2, MessageSquare, Layers, User, X, Library, Upload } from 'lucide-react';
+import { Loader2, Play, Check, ChevronRight, ChevronDown, FileText, Users, ListTree, BookOpen, PenTool, Wand2, Download, Plus, Trash2, MessageSquare, Layers, User, X, Library, Upload, BarChart3 } from 'lucide-react';
 import { EditingTab } from './EditingTab';
+import { NonAIEditingTab } from './NonAIEditingTab';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
  
 export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?: boolean } = {}) {
   const { state, getCurrentProject, updateProject } = useStore();
+  const { canDraft, canEdit } = useAICapabilities();
   const project = getCurrentProject();
   const [loading, setLoading] = useState<string | null>(null);
   const [activeTab, setActiveTabState] = useState<'foundation' | 'drafting' | 'editing'>(project?.lastActiveTab || 'foundation');
@@ -308,6 +311,9 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
       outline: [...project.outline, newOutlineItem],
       chapters: [...project.chapters, newChapter]
     });
+    if (activeTab === 'drafting') {
+      setSelectedChapter(nextChapterNumber);
+    }
   };
 
   const handleGenerateBeats = async (chapNum: number) => {
@@ -656,17 +662,19 @@ ${formattedText}
             className="text-lg font-medium text-slate-900 focus:outline-none placeholder-slate-400 bg-transparent w-full truncate app-no-drag"
             placeholder="Novel Title"
           />
-          <button
-            onClick={handleGenerateTitle}
-            disabled={loading === 'title' || !project.synopsis}
-            className={`ml-2 p-1.5 shrink-0 rounded transition-colors app-no-drag ${!project.synopsis || loading === 'title'
-              ? 'text-slate-400 cursor-not-allowed opacity-40'
-              : 'text-indigo-500 hover:bg-white/40 hover:text-indigo-600'
-              }`}
-            title={!project.synopsis ? "Generate synopsis first to suggest title" : "Suggest Title"}
-          >
-            {loading === 'title' ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-          </button>
+          {canDraft && (
+            <button
+              onClick={handleGenerateTitle}
+              disabled={loading === 'title' || !project.synopsis}
+              className={`ml-2 p-1.5 shrink-0 rounded transition-colors app-no-drag ${!project.synopsis || loading === 'title'
+                ? 'text-slate-400 cursor-not-allowed opacity-40'
+                : 'text-indigo-500 hover:bg-white/40 hover:text-indigo-600'
+                }`}
+              title={!project.synopsis ? "Generate synopsis first to suggest title" : "Suggest Title"}
+            >
+              {loading === 'title' ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-3 app-no-drag">
@@ -748,7 +756,15 @@ ${formattedText}
               onClick={() => setActiveTab('editing')}
               className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-all app-no-drag ${activeTab === 'editing' ? 'bg-white/60 shadow-sm text-slate-900' : 'text-slate-600 hover:text-slate-900 hover:bg-white/20'}`}
             >
-              <Wand2 size={14} /> Editing
+              {canEdit ? (
+                <>
+                  <Wand2 size={14} /> Editing
+                </>
+              ) : (
+                <>
+                  <BarChart3 size={14} /> Revision &amp; Stats
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -817,18 +833,24 @@ ${formattedText}
                       className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
                     />
                   </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">System Prompt Override</label>
-                    <textarea
-                      value={project.systemPrompt || ''}
-                      onChange={e => updateProject(project.id, { systemPrompt: e.target.value })}
-                      placeholder={project.seriesId ? "Inheriting from series..." : "Optional: Provide a custom system prompt to override the global defaults for this book."}
-                      className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                    />
-                  </div>
+                  {canDraft && (
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">System Prompt Override</label>
+                      <textarea
+                        value={project.systemPrompt || ''}
+                        onChange={e => updateProject(project.id, { systemPrompt: e.target.value })}
+                        placeholder={project.seriesId ? "Inheriting from series..." : "Optional: Provide a custom system prompt to override the global defaults for this book."}
+                        className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                      />
+                    </div>
+                  )}
                   <div className="md:col-span-2">
                     <label className="block text-xs font-medium text-slate-700 mb-1">Story So Far / Established Facts</label>
-                    <p className="text-[10px] text-slate-500 mb-2">Track what the reader already knows to prevent the AI from repeating reveals or re-introducing characters in later chapters.</p>
+                    <p className="text-[10px] text-slate-500 mb-2">
+                      {canDraft
+                        ? 'Track what the reader already knows to prevent the AI from repeating reveals or re-introducing characters in later chapters.'
+                        : 'Track established plot points, reveals, and continuity details across chapters.'}
+                    </p>
                     <textarea
                       value={project.storySoFar || ''}
                       onChange={e => updateProject(project.id, { storySoFar: e.target.value })}
@@ -838,7 +860,11 @@ ${formattedText}
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-xs font-medium text-slate-700 mb-1">Reserved Locations / Objects</label>
-                    <p className="text-[10px] text-slate-500 mb-2">List specific locations or objects that are reserved for future chapters. The drafting engine will avoid having characters reach or interact with them yet.</p>
+                    <p className="text-[10px] text-slate-500 mb-2">
+                      {canDraft
+                        ? 'List specific locations or objects that are reserved for future chapters. The drafting engine will avoid having characters reach or interact with them yet.'
+                        : 'List locations or objects you plan to save for later chapters.'}
+                    </p>
                     <textarea
                       value={project.reservedLocations || ''}
                       onChange={e => updateProject(project.id, { reservedLocations: e.target.value })}
@@ -846,16 +872,18 @@ ${formattedText}
                       className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
                     />
                   </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Sample Prose (Style Reference)</label>
-                    <p className="text-[10px] text-slate-500 mb-2">Paste a paragraph or scene of your own writing. The drafting engine will use this as a reference to match your voice, pacing, and style.</p>
-                    <textarea
-                      value={project.sampleProse || ''}
-                      onChange={e => updateProject(project.id, { sampleProse: e.target.value })}
-                      placeholder="Paste your sample prose style reference here..."
-                      className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[120px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                    />
-                  </div>
+                  {canDraft && (
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Sample Prose (Style Reference)</label>
+                      <p className="text-[10px] text-slate-500 mb-2">Paste a paragraph or scene of your own writing. The drafting engine will use this as a reference to match your voice, pacing, and style.</p>
+                      <textarea
+                        value={project.sampleProse || ''}
+                        onChange={e => updateProject(project.id, { sampleProse: e.target.value })}
+                        placeholder="Paste your sample prose style reference here..."
+                        className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[120px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -882,27 +910,31 @@ ${formattedText}
                   <textarea
                     value={project.previousBooksSummary || ''}
                     onChange={e => updateProject(project.id, { previousBooksSummary: e.target.value })}
-                    placeholder="Briefly summarize what happened in the previous books in this series so the AI stays in context..."
+                    placeholder={canDraft
+                      ? "Briefly summarize what happened in the previous books in this series so the AI stays in context..."
+                      : "Briefly summarize what happened in the previous books in this series for continuity..."}
                     className="w-full h-20 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-slate-500/50 focus:bg-white/60 shadow-sm resize-none"
                   />
                 </div>
               )}
 
-              <div className="flex flex-col items-end gap-1 mt-2">
-                <button
-                  onClick={handleGenerateSynopsis}
-                  disabled={loading === 'synopsis' || !project.premise}
-                  className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                >
-                  {loading === 'synopsis' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                  {loading === 'synopsis'
-                    ? (streamingSynopsis ? `Streaming Synopsis... (${formatElapsedSeconds(elapsedSeconds)})` : `Thinking... (${formatElapsedSeconds(elapsedSeconds)})`)
-                    : 'Generate Synopsis'}
-                </button>
-                {loading === 'synopsis' && !streamingSynopsis && (
-                  <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes before text appears.</p>
-                )}
-              </div>
+              {canDraft && (
+                <div className="flex flex-col items-end gap-1 mt-2">
+                  <button
+                    onClick={handleGenerateSynopsis}
+                    disabled={loading === 'synopsis' || !project.premise}
+                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                  >
+                    {loading === 'synopsis' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                    {loading === 'synopsis'
+                      ? (streamingSynopsis ? `Streaming Synopsis... (${formatElapsedSeconds(elapsedSeconds)})` : `Thinking... (${formatElapsedSeconds(elapsedSeconds)})`)
+                      : 'Generate Synopsis'}
+                  </button>
+                  {loading === 'synopsis' && !streamingSynopsis && (
+                    <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes before text appears.</p>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Step 2: Synopsis */}
@@ -915,34 +947,38 @@ ${formattedText}
                 value={streamingSynopsis !== null ? streamingSynopsis : project.synopsis}
                 onChange={e => updateProject(project.id, { synopsis: e.target.value })}
                 readOnly={loading === 'synopsis'}
-                placeholder="Write or paste your expanded synopsis here, or generate one from your premise above..."
+                placeholder={canDraft
+                  ? "Write or paste your expanded synopsis here, or generate one from your premise above..."
+                  : "Write or paste your expanded synopsis here..."}
                 className="w-full h-48 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:bg-white/60 shadow-sm resize-none"
               />
-              <div className="flex flex-col items-end gap-1">
-                <div className="flex justify-end gap-3 flex-wrap">
-                  {series && series.premise && (
+              {canDraft && (
+                <div className="flex flex-col items-end gap-1">
+                  <div className="flex justify-end gap-3 flex-wrap">
+                    {series && series.premise && (
+                      <button
+                        onClick={handleGenerateCharactersFromBible}
+                        disabled={loading === 'characters'}
+                        className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-slate-200/50 shadow-sm text-slate-800 text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                      >
+                        {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Library size={16} />}
+                        {loading === 'characters' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters from Series Bible'}
+                      </button>
+                    )}
                     <button
-                      onClick={handleGenerateCharactersFromBible}
-                      disabled={loading === 'characters'}
-                      className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-slate-200/50 shadow-sm text-slate-800 text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                      onClick={handleGenerateCharacters}
+                      disabled={loading === 'characters' || !project.synopsis}
+                      className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
                     >
-                      {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Library size={16} />}
-                      {loading === 'characters' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters from Series Bible'}
+                      {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                      {loading === 'characters' ? `Generating Characters... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters'}
                     </button>
+                  </div>
+                  {loading === 'characters' && (
+                    <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes to finish structured JSON.</p>
                   )}
-                  <button
-                    onClick={handleGenerateCharacters}
-                    disabled={loading === 'characters' || !project.synopsis}
-                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                  >
-                    {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                    {loading === 'characters' ? `Generating Characters... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters'}
-                  </button>
                 </div>
-                {loading === 'characters' && (
-                  <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes to finish structured JSON.</p>
-                )}
-              </div>
+              )}
             </section>
 
             {/* Step 3: Characters */}
@@ -989,7 +1025,7 @@ ${formattedText}
                     <Users className="mx-auto h-8 w-8 text-slate-400 mb-2 opacity-50" />
                     <p className="text-xs text-slate-600 mb-4">No characters defined for this novel yet.</p>
                     <div className="flex justify-center gap-3 flex-wrap">
-                      {series && series.premise && (
+                      {canDraft && series && series.premise && (
                         <button
                           onClick={handleGenerateCharactersFromBible}
                           disabled={loading === 'characters'}
@@ -999,14 +1035,16 @@ ${formattedText}
                           Generate from Series Bible
                         </button>
                       )}
-                      <button
-                        onClick={handleGenerateCharacters}
-                        disabled={loading === 'characters' || !project.synopsis}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors shadow-sm"
-                      >
-                        {loading === 'characters' ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
-                        Generate from Synopsis
-                      </button>
+                      {canDraft && (
+                        <button
+                          onClick={handleGenerateCharacters}
+                          disabled={loading === 'characters' || !project.synopsis}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors shadow-sm"
+                        >
+                          {loading === 'characters' ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+                          Generate from Synopsis
+                        </button>
+                      )}
                       <button
                         onClick={() => {
                           updateProject(project.id, {
@@ -1027,9 +1065,13 @@ ${formattedText}
                             }]
                           });
                         }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800 text-xs font-medium rounded-lg transition-colors shadow-sm"
+                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors shadow-sm ${
+                          canDraft
+                            ? 'bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800'
+                            : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                        }`}
                       >
-                        <Plus size={12} /> Add Manually
+                        <Plus size={12} /> {canDraft ? 'Add Manually' : 'Add Character'}
                       </button>
                     </div>
                   </div>
@@ -1325,28 +1367,38 @@ ${formattedText}
                             placeholder="e.g., Save the Cat, Hero's Journey, Romancing the Beat... Paste your beat sheet here."
                             className="w-full px-3 py-2 border border-white/40 bg-white/50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-24 resize-none"
                           />
-                          <p className="text-[10px] text-slate-500 mt-1">If provided, the AI will map the chapters to these beats.</p>
+                          <p className="text-[10px] text-slate-500 mt-1">
+                            {canDraft
+                              ? 'If provided, the AI will map the chapters to these beats.'
+                              : 'Keep your beat sheet or structural notes here for reference.'}
+                          </p>
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1">
                         <div className="flex justify-end gap-3 flex-wrap">
                           <button
                             onClick={handleAddManualChapter}
-                            className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg transition-colors"
+                            className={`flex items-center gap-2 px-4 py-2 shadow-sm text-sm font-medium rounded-lg transition-colors ${
+                              canDraft
+                                ? 'bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800'
+                                : 'bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white'
+                            }`}
                           >
                             <Plus size={16} />
-                            Add Chapter Manually
+                            {canDraft ? 'Add Chapter Manually' : 'Add Chapter'}
                           </button>
-                          <button
-                            onClick={handleGenerateOutline}
-                            disabled={loading === 'outline'}
-                            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                          >
-                            {loading === 'outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                            {loading === 'outline' ? `Generating Outline... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Outline'}
-                          </button>
+                          {canDraft && (
+                            <button
+                              onClick={handleGenerateOutline}
+                              disabled={loading === 'outline'}
+                              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                            >
+                              {loading === 'outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                              {loading === 'outline' ? `Generating Outline... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Outline'}
+                            </button>
+                          )}
                         </div>
-                        {loading === 'outline' && (
+                        {canDraft && loading === 'outline' && (
                           <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes to finish structured JSON.</p>
                         )}
                       </div>
@@ -1412,16 +1464,18 @@ ${formattedText}
                       className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg transition-colors"
                     >
                       <Plus size={16} />
-                      Add Chapter Manually
+                      {canDraft ? 'Add Chapter Manually' : 'Add Chapter'}
                     </button>
-                    <button
-                      onClick={handleContinueOutline}
-                      disabled={loading === 'continue-outline'}
-                      className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                    >
-                      {loading === 'continue-outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                      {loading === 'continue-outline' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate More Chapters'}
-                    </button>
+                    {canDraft && (
+                      <button
+                        onClick={handleContinueOutline}
+                        disabled={loading === 'continue-outline'}
+                        className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
+                      >
+                        {loading === 'continue-outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
+                        {loading === 'continue-outline' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate More Chapters'}
+                      </button>
+                    )}
                   </div>
 
                   <button
@@ -1443,7 +1497,16 @@ ${formattedText}
 
             {/* Outline List (Sidebar within Drafting) */}
             <div className="w-64 shrink-0 flex flex-col gap-2 min-h-0 overflow-hidden">
-              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1 shrink-0">Chapters</h3>
+              <div className="flex items-center justify-between mb-1 shrink-0">
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Chapters</h3>
+                <button
+                  onClick={handleAddManualChapter}
+                  className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-white/40 rounded transition-colors"
+                  title="Add Chapter"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
               <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
                 {project.outline.map((c) => {
                   const chapData = project.chapters.find(ch => ch.chapterNumber === c.chapterNumber);
@@ -1562,14 +1625,16 @@ ${formattedText}
                             )}
                           </div>
                         )}
-                        <button
-                          onClick={() => handleGenerateBeats(selectedChapter)}
-                          disabled={loading === `chapter-${selectedChapter}`}
-                          className="flex-shrink-0 flex items-center gap-2 px-3 py-1.5 bg-white/10 border border-white/40 shadow-sm hover:bg-white/30 text-slate-800 text-xs font-medium rounded-lg disabled:opacity-50 transition-colors"
-                        >
-                          {loading === `chapter-${selectedChapter}` ? <Loader2 size={14} className="animate-spin" /> : <PenTool size={14} className="text-indigo-500" />}
-                          Write Chapter
-                        </button>
+                        {canDraft && (
+                          <button
+                            onClick={() => handleGenerateBeats(selectedChapter)}
+                            disabled={loading === `chapter-${selectedChapter}`}
+                            className="flex-shrink-0 flex items-center gap-2 px-3 py-1.5 bg-white/10 border border-white/40 shadow-sm hover:bg-white/30 text-slate-800 text-xs font-medium rounded-lg disabled:opacity-50 transition-colors"
+                          >
+                            {loading === `chapter-${selectedChapter}` ? <Loader2 size={14} className="animate-spin" /> : <PenTool size={14} className="text-indigo-500" />}
+                            Write Chapter
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1621,6 +1686,7 @@ ${formattedText}
                             })
                           }}
                           onSelect={(e) => {
+                            if (!canDraft) return;
                             const target = e.currentTarget;
                             const start = target.selectionStart;
                             const end = target.selectionEnd;
@@ -1636,6 +1702,7 @@ ${formattedText}
                             }
                           }}
                           onMouseUp={(e) => {
+                            if (!canDraft) return;
                             const target = e.currentTarget;
                             const start = target.selectionStart;
                             const end = target.selectionEnd;
@@ -1647,13 +1714,13 @@ ${formattedText}
                               }
                             }
                           }}
-                          placeholder="Chapter text will appear here..."
+                          placeholder={canDraft ? "Chapter text will appear here..." : "Start writing your chapter here..."}
                           className="absolute inset-0 w-full h-full p-0 resize-none outline-none font-serif text-slate-800 text-lg leading-relaxed bg-transparent custom-scrollbar whitespace-pre-wrap break-words z-10"
                         />
                       </div>
 
                       {/* Inline Edit Panel */}
-                      {selectionRange && !pendingRevision && (
+                      {canDraft && selectionRange && !pendingRevision && (
                         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-2xl bg-white rounded-xl shadow-2xl border border-slate-200 p-4 animate-in slide-in-from-bottom-4 duration-200 z-20 flex flex-col gap-3">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -1687,7 +1754,7 @@ ${formattedText}
                       )}
 
                       {/* Pending Revision Review Panel */}
-                      {pendingRevision && (
+                      {canDraft && pendingRevision && (
                         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-2xl bg-indigo-50 rounded-xl shadow-2xl border border-indigo-200 p-4 animate-in slide-in-from-bottom-4 duration-200 z-20 flex flex-col gap-3">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-indigo-600 uppercase tracking-wider flex items-center gap-1">
@@ -1726,7 +1793,7 @@ ${formattedText}
                 );
               })() : (
                 <div className="flex-1 flex items-center justify-center text-slate-500 text-sm">
-                  Select a chapter to read or generate
+                  {canDraft ? 'Select a chapter to read or generate' : 'Select a chapter to begin writing'}
                 </div>
               )}
             </div>
@@ -1739,12 +1806,26 @@ ${formattedText}
             <BookOpen size={40} className="text-indigo-400 mb-3 opacity-60" />
             <h3 className="text-lg font-semibold text-slate-800">No chapters in this manuscript yet</h3>
             <p className="text-xs text-slate-600 max-w-md mt-1 mb-6">
-              You can generate an outline from scratch in the Foundation tab, or import an existing manuscript file (.md) with level-2 headings (<code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-indigo-700">##</code>) to import chapters into drafting.
+              {canDraft ? (
+                <>
+                  You can generate an outline from scratch in the Foundation tab, add a chapter manually, or import an existing manuscript file (.md) with level-2 headings (<code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-indigo-700">##</code>) to import chapters into drafting.
+                </>
+              ) : (
+                <>
+                  Add your first chapter below, build an outline in the Foundation tab, or import an existing manuscript file (.md) with level-2 headings (<code className="bg-slate-100 px-1 py-0.5 rounded font-mono text-indigo-700">##</code>).
+                </>
+              )}
             </p>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap justify-center">
+              <button
+                onClick={handleAddManualChapter}
+                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-md transition-all"
+              >
+                <Plus size={14} /> Add Chapter
+              </button>
               <button
                 onClick={() => setShowImportModal(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-md transition-all"
+                className="flex items-center gap-2 px-4 py-2 bg-white/60 hover:bg-white border border-white/60 text-slate-700 text-xs font-semibold rounded-xl transition-all"
               >
                 <Upload size={14} /> Import Manuscript (.md)
               </button>
@@ -1759,11 +1840,21 @@ ${formattedText}
         )}
 
         {activeTab === 'editing' && (
-          <EditingTab project={project} effectiveSystemPrompt={effectiveSystemPrompt} seriesContext={seriesContext} />
+          canEdit ? (
+            <EditingTab project={project} effectiveSystemPrompt={effectiveSystemPrompt} seriesContext={seriesContext} />
+          ) : (
+            <NonAIEditingTab
+              project={project}
+              onSelectChapter={(chapNum) => {
+                setSelectedChapter(chapNum);
+                setActiveTab('drafting');
+              }}
+            />
+          )
         )}
       </div>
 
-      {showBeatModal && (
+      {canDraft && showBeatModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200">
             {/* Modal Header */}

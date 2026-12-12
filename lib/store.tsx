@@ -1,6 +1,16 @@
 'use client';
 
 import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import { setInferenceAllowed } from './inference';
+
+export type AISettings = {
+  enabled: boolean;
+  planningChat: boolean;
+  drafting: boolean;
+  editing: boolean;
+};
+
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 // --- Types ---
 export type ChatMessage = {
@@ -98,6 +108,9 @@ export type AppState = {
   currentView: 'project' | 'series' | 'chat';
   chatSessions: ChatSession[];
   settings: {
+    ai: AISettings;
+    hideWelcomeModal: boolean;
+    theme: ThemeMode;
     draftingProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter' | 'openai';
     draftingModel: string;
     chatProvider: 'local' | 'gemini' | 'anthropic' | 'openrouter' | 'openai';
@@ -134,7 +147,12 @@ type StoreContextType = {
   deleteChatSession: (id: string) => void;
   setCurrentChatSession: (id: string) => void;
   updateChatSession: (id: string, updates: Partial<ChatSession>) => void;
-  updateSettings: (updates: Partial<AppState['settings']>) => void;
+  updateSettings: (
+    updates: Partial<Omit<AppState['settings'], 'ai' | 'apiKeys'>> & {
+      ai?: Partial<AISettings>;
+      apiKeys?: Partial<AppState['settings']['apiKeys']>;
+    }
+  ) => void;
   getCurrentProject: () => NovelProject | undefined;
   getCurrentSeries: () => SeriesProject | undefined;
   importState: (newState: AppState) => void;
@@ -148,6 +166,14 @@ type StoreContextType = {
 };
 
 const defaultSettings = {
+  ai: {
+    enabled: true,
+    planningChat: true,
+    drafting: true,
+    editing: true,
+  },
+  hideWelcomeModal: false,
+  theme: 'light' as ThemeMode,
   draftingProvider: 'gemini' as const,
   draftingModel: 'gemini-2.5-flash',
   chatProvider: 'gemini' as const,
@@ -182,6 +208,7 @@ export function sanitizeLoadedState(parsed: any): AppState {
     parsed.settings = {
       ...defaultSettings,
       ...parsed.settings,
+      ai: { ...defaultSettings.ai, ...(parsed.settings.ai || {}) },
       apiKeys: { ...defaultSettings.apiKeys, ...(parsed.settings.apiKeys || {}) }
     };
   }
@@ -217,6 +244,9 @@ export function sanitizeLoadedState(parsed: any): AppState {
   if (typeof parsed.settings.autoSaveToDisk === 'undefined') parsed.settings.autoSaveToDisk = defaultSettings.autoSaveToDisk;
   if (typeof parsed.settings.requestTimeoutMinutes === 'undefined') parsed.settings.requestTimeoutMinutes = defaultSettings.requestTimeoutMinutes;
   if (typeof parsed.settings.apiKeys === 'undefined') parsed.settings.apiKeys = defaultSettings.apiKeys;
+  if (typeof parsed.settings.ai === 'undefined') parsed.settings.ai = defaultSettings.ai;
+  if (typeof parsed.settings.hideWelcomeModal === 'undefined') parsed.settings.hideWelcomeModal = defaultSettings.hideWelcomeModal;
+  if (typeof parsed.settings.theme === 'undefined') parsed.settings.theme = defaultSettings.theme;
 
   if (!parsed.series) parsed.series = [];
   if (!parsed.projects) parsed.projects = [];
@@ -335,6 +365,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Sync runtime inference guard with current AI settings
+  useEffect(() => {
+    const ai = state.settings.ai ?? defaultSettings.ai;
+    const anyAllowed = ai.enabled && (ai.planningChat || ai.drafting || ai.editing);
+    setInferenceAllowed(anyAllowed);
+  }, [state.settings.ai]);
+
+  // Sync theme class (.dark) and color-scheme on <html>
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mode: ThemeMode = state.settings.theme ?? 'light';
+    const root = document.documentElement;
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const isDark = mode === 'dark' || (mode === 'system' && mediaQuery.matches);
+      root.classList.toggle('dark', isDark);
+      root.style.colorScheme = isDark ? 'dark' : 'light';
+    };
+
+    applyTheme();
+    if (mode === 'system') {
+      mediaQuery.addEventListener('change', applyTheme);
+      return () => mediaQuery.removeEventListener('change', applyTheme);
+    }
+  }, [state.settings.theme]);
+
   useEffect(() => {
     if (!isLoaded) return;
 
@@ -366,6 +423,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [state, isLoaded]);
 
   // Immediate flush before window closes or reloads to guarantee zero data loss
+  // Sync runtime inference guard with current AI settings
+  useEffect(() => {
+    const ai = state.settings.ai ?? defaultSettings.ai;
+    const anyAllowed = ai.enabled && (ai.planningChat || ai.drafting || ai.editing);
+    setInferenceAllowed(anyAllowed);
+  }, [state.settings.ai]);
+
+  // Sync theme class (.dark) and color-scheme on <html>
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mode: ThemeMode = state.settings.theme ?? 'light';
+    const root = document.documentElement;
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const isDark = mode === 'dark' || (mode === 'system' && mediaQuery.matches);
+      root.classList.toggle('dark', isDark);
+      root.style.colorScheme = isDark ? 'dark' : 'light';
+    };
+
+    applyTheme();
+    if (mode === 'system') {
+      mediaQuery.addEventListener('change', applyTheme);
+      return () => mediaQuery.removeEventListener('change', applyTheme);
+    }
+  }, [state.settings.theme]);
+
   useEffect(() => {
     if (!isLoaded) return;
 
@@ -485,18 +569,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const updateSettings = (updates: Partial<AppState['settings']>) => {
-    setState(prev => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        ...updates,
-        apiKeys: {
-          ...prev.settings?.apiKeys,
-          ...(updates.apiKeys || {})
+  const updateSettings = (
+    updates: Partial<Omit<AppState['settings'], 'ai' | 'apiKeys'>> & {
+      ai?: Partial<AISettings>;
+      apiKeys?: Partial<AppState['settings']['apiKeys']>;
+    }
+  ) => {
+    setState(prev => {
+      const nextAI: AISettings = {
+        ...defaultSettings.ai,
+        ...prev.settings?.ai,
+        ...(updates.ai || {})
+      };
+      const chatEnabled = nextAI.enabled && nextAI.planningChat;
+      const shouldLeaveChat = !chatEnabled && prev.currentView === 'chat';
+
+      return {
+        ...prev,
+        ...(shouldLeaveChat
+          ? {
+              currentView: prev.currentProjectId
+                ? ('project' as const)
+                : prev.currentSeriesId
+                  ? ('series' as const)
+                  : ('project' as const),
+            }
+          : {}),
+        settings: {
+          ...prev.settings,
+          ...updates,
+          ai: nextAI,
+          apiKeys: {
+            ...prev.settings?.apiKeys,
+            ...(updates.apiKeys || {})
+          }
         }
-      }
-    }));
+      };
+    });
   };
 
   const createChatSession = () => {

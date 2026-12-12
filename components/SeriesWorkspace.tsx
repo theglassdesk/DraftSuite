@@ -2,11 +2,13 @@
 
 import React, { useState } from 'react';
 import { useStore } from '@/lib/store';
+import { useAICapabilities } from '@/hooks/useAICapabilities';
 import { Library, User, BookOpen, Upload } from 'lucide-react';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
 
 export function SeriesWorkspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?: boolean } = {}) {
   const { state, updateSeries } = useStore();
+  const { canDraft } = useAICapabilities();
   const [showImportModal, setShowImportModal] = useState(false);
   const series = state.series.find(s => s.id === state.currentSeriesId);
 
@@ -66,19 +68,25 @@ export function SeriesWorkspace({ isSidebarCollapsed = false }: { isSidebarColla
                   placeholder="e.g. J.K. Rowling (Leave blank for default)"
                   className="w-full text-sm p-2 border border-slate-200 rounded-md focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
                 />
-                <p className="text-xs text-slate-500 mt-1">This pen name will be used as context for all books in this series, unless overridden at the book level.</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {canDraft
+                    ? 'This pen name will be used as context for all books in this series, unless overridden at the book level.'
+                    : 'This pen name applies to all books in this series, unless overridden at the book level.'}
+                </p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Base System Prompt</label>
-                <textarea
-                  value={series.systemPrompt || ''}
-                  onChange={(e) => updateSeries(series.id, { systemPrompt: e.target.value })}
-                  placeholder="e.g. You are an expert thriller novelist..."
-                  className="w-full h-24 text-sm p-3 border border-slate-200 rounded-md resize-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
-                />
-                <p className="text-xs text-slate-500 mt-1">Overrides the global system prompt for all books in this series.</p>
-              </div>
+              {canDraft && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Base System Prompt</label>
+                  <textarea
+                    value={series.systemPrompt || ''}
+                    onChange={(e) => updateSeries(series.id, { systemPrompt: e.target.value })}
+                    placeholder="e.g. You are an expert thriller novelist..."
+                    className="w-full h-24 text-sm p-3 border border-slate-200 rounded-md resize-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">Overrides the global system prompt for all books in this series.</p>
+                </div>
+              )}
             </div>
           </div>
 

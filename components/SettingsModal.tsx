@@ -1,11 +1,42 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useStore, AppState } from '@/lib/store';
-import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw, CheckCircle2, FileText } from 'lucide-react';
+import { useStore, AppState, ThemeMode } from '@/lib/store';
+import { useAICapabilities } from '@/hooks/useAICapabilities';
+import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw, CheckCircle2, FileText, Sparkles, MessageSquare, PenTool, Wand2, Sun, Moon, Monitor } from 'lucide-react';
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/30 ${
+        checked ? 'bg-indigo-600' : 'bg-slate-300'
+      }`}
+    >
+      <span
+        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform ${
+          checked ? 'translate-x-4.5' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
+  );
+}
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
-  const { state, updateSettings, importState, getCurrentProject } = useStore();
+  const { state, updateSettings, importState } = useStore();
+  const { aiEnabled, canChat, canDraft, canEdit, anyAIEnabled, settings: aiSettings } = useAICapabilities();
 
   const [draftingModels, setDraftingModels] = useState<{id: string, label: string}[]>([]);
   const [chatModels, setChatModels] = useState<{id: string, label: string}[]>([]);
@@ -115,20 +146,23 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   };
 
   useEffect(() => {
+    if (!canDraft) return;
     fetchDraftingModels();
-  }, [state.settings.draftingProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+  }, [canDraft, state.settings.draftingProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   useEffect(() => {
+    if (!canChat) return;
     fetchChatModels();
-  }, [state.settings.chatProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+  }, [canChat, state.settings.chatProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   useEffect(() => {
+    if (!canEdit) return;
     fetchEditingModels();
-  }, [state.settings.editingProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
+  }, [canEdit, state.settings.editingProvider, state.settings.apiUrl, state.settings.apiKeys?.gemini, state.settings.apiKeys?.anthropic, state.settings.apiKeys?.openai, state.settings.apiKeys?.openrouter]);
 
   const handleExport = async () => {
     const dateStr = new Date().toISOString().split('T')[0];
-    const defaultName = `autonovel_backup_${dateStr}.json`;
+    const defaultName = `draftsuite_backup_${dateStr}.json`;
     const jsonStr = JSON.stringify(state, null, 2);
 
     if (typeof window !== 'undefined' && window.electronAPI?.showSaveDialog) {
@@ -201,7 +235,9 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm p-4 app-no-drag select-auto">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border border-gray-200 app-no-drag select-auto">
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50/50 shrink-0 app-no-drag">
-          <h2 className="text-sm font-semibold text-gray-700">Settings & Guardrails</h2>
+          <h2 className="text-sm font-semibold text-gray-700">
+            {anyAIEnabled ? 'Settings & Guardrails' : 'Settings'}
+          </h2>
           <button onClick={onClose} className="p-1 hover:bg-gray-200 rounded-md text-gray-500 app-no-drag cursor-pointer">
             <X size={16} />
           </button>
@@ -209,7 +245,133 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
         <div className="p-4 space-y-6 overflow-y-auto custom-scrollbar flex-1 app-no-drag select-auto">
 
+          {/* Section: Appearance */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-indigo-300/15 pb-2">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                <Moon size={13} className="text-indigo-500" /> Appearance
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {([
+                { id: 'light', label: 'Light', icon: Sun },
+                { id: 'dark', label: 'Dark (Navy)', icon: Moon },
+                { id: 'system', label: 'System', icon: Monitor },
+              ] as Array<{ id: ThemeMode; label: string; icon: typeof Sun }>).map(({ id, label, icon: Icon }) => {
+                const active = (state.settings.theme ?? 'light') === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => updateSettings({ theme: id })}
+                    className={`flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                        : 'bg-slate-50/80 dark:bg-[#081024] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-indigo-300/20 hover:border-indigo-400/50'
+                    }`}
+                  >
+                    <Icon size={14} />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Section: AI Capabilities */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                <Sparkles size={13} className="text-indigo-500" /> AI Capabilities
+              </h3>
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                anyAIEnabled ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'
+              }`}>
+                {anyAIEnabled ? 'AI Active' : 'Pure Writing Mode'}
+              </span>
+            </div>
+
+            <div className="p-3.5 bg-slate-50/80 border border-slate-200 rounded-xl space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-slate-800">Enable AI Features</div>
+                  <p className="text-[11px] text-slate-500">
+                    Turn off to hide all AI tools and block all AI requests. Your projects, chats, and API keys are never deleted.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={aiEnabled}
+                  onChange={(next) => updateSettings({ ai: { enabled: next } })}
+                  label="Enable AI Features"
+                />
+              </div>
+
+              {aiEnabled && (
+                <div className="pt-3 border-t border-slate-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-2.5">
+                      <MessageSquare size={14} className="text-slate-400 mt-0.5 shrink-0" />
+                      <div>
+                        <div className="text-xs font-medium text-slate-700">Planning Chat</div>
+                        <p className="text-[11px] text-slate-500">AI brainstorming and worldbuilding chat sessions in the sidebar.</p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={aiSettings.planningChat}
+                      onChange={(next) => updateSettings({ ai: { planningChat: next } })}
+                      label="Enable Planning Chat"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-2.5">
+                      <PenTool size={14} className="text-slate-400 mt-0.5 shrink-0" />
+                      <div>
+                        <div className="text-xs font-medium text-slate-700">Drafting &amp; Generation</div>
+                        <p className="text-[11px] text-slate-500">AI title, synopsis, character, outline, chapter drafting, and inline edits.</p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={aiSettings.drafting}
+                      onChange={(next) => updateSettings({ ai: { drafting: next } })}
+                      label="Enable Drafting and Generation"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-2.5">
+                      <Wand2 size={14} className="text-slate-400 mt-0.5 shrink-0" />
+                      <div>
+                        <div className="text-xs font-medium text-slate-700">Editing &amp; Analysis</div>
+                        <p className="text-[11px] text-slate-500">AI manuscript reports, developmental feedback, and direct line edits. When off, uses local Revision &amp; Stats.</p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      checked={aiSettings.editing}
+                      onChange={(next) => updateSettings({ ai: { editing: next } })}
+                      label="Enable Editing and Analysis"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs font-medium text-slate-700">Show mode picker on startup</div>
+                  <p className="text-[11px] text-slate-500">Ask which writing mode to use each time DraftSuite opens.</p>
+                </div>
+                <ToggleSwitch
+                  checked={!state.settings.hideWelcomeModal}
+                  onChange={(next) => updateSettings({ hideWelcomeModal: !next })}
+                  label="Show mode picker on startup"
+                />
+              </div>
+            </div>
+          </div>
+
           {/* Section: API Keys */}
+          {anyAIEnabled && (
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-gray-100 pb-2">
               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
@@ -334,6 +496,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           </div>
+          )}
 
           {/* Section: Data Management */}
           <div className="space-y-4">
@@ -371,30 +534,33 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <input type="file" accept=".json" className="hidden" onChange={handleImport} />
                 </label>
               )}
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await fetch('/api/log');
-                    const json = await res.json();
-                    if (json.logPath && window.electronAPI?.showItemInFolder) {
-                      await window.electronAPI.showItemInFolder(json.logPath);
-                    } else if (json.logPath) {
-                      alert(`Logs are saved to:\n${json.logPath}`);
+              {anyAIEnabled && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch('/api/log');
+                      const json = await res.json();
+                      if (json.logPath && window.electronAPI?.showItemInFolder) {
+                        await window.electronAPI.showItemInFolder(json.logPath);
+                      } else if (json.logPath) {
+                        alert(`Logs are saved to:\n${json.logPath}`);
+                      }
+                    } catch (e) {
+                      console.error("Failed to open logs", e);
                     }
-                  } catch (e) {
-                    console.error("Failed to open logs", e);
-                  }
-                }}
-                className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 shadow-sm hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-md transition-colors"
-                title="Reveal inference_logs.txt in Finder"
-              >
-                <FileText size={14} /> View Inference Logs
-              </button>
+                  }}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 shadow-sm hover:bg-gray-50 text-gray-700 text-xs font-medium rounded-md transition-colors"
+                  title="Reveal inference_logs.txt in Finder"
+                >
+                  <FileText size={14} /> View Inference Logs
+                </button>
+              )}
             </div>
           </div>
 
           {/* Section: Drafting Engine */}
+          {canDraft && (
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Drafting Engine (Writing & Outlines)</h3>
 
@@ -512,8 +678,10 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               />
             </div>
           </div>
+          )}
 
           {/* Section: Chat Engine */}
+          {canChat && (
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Chat Engine (Planning Tab)</h3>
 
@@ -620,8 +788,10 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               </p>
             </div>
           </div>
+          )}
 
           {/* Section: Editing Engine */}
+          {canEdit && (
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Editing Engine (Analysis Tools)</h3>
 
@@ -727,9 +897,13 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
               </p>
             </div>
+          </div>
+          )}
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1">Request Timeout Limit (Minutes)</label>
+          {/* Section: Request Timeout */}
+          {anyAIEnabled && (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-gray-500">Request Timeout Limit (Minutes)</label>
               <input
                 type="number"
                 min={1}
@@ -738,11 +912,12 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 onChange={(e) => updateSettings({ requestTimeoutMinutes: Math.max(1, Math.min(15, parseInt(e.target.value) || 5)) })}
                 className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
               />
-              <p className="text-[11px] text-gray-500 mt-1">Maximum duration allowed for manuscript editing or generation requests before timing out (1–15 minutes).</p>
+              <p className="text-[11px] text-gray-500">Maximum duration allowed for manuscript editing or generation requests before timing out (1–15 minutes).</p>
             </div>
-          </div>
+          )}
 
           {/* Section: Guardrails */}
+          {canDraft && (
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Writing Guardrails</h3>
             <p className="text-xs text-gray-500 mb-2">These act as the &quot;immune system&quot; during drafting, preventing the model from sounding like AI slop.</p>
@@ -780,6 +955,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               />
             </div>
           </div>
+          )}
 
         </div>
 

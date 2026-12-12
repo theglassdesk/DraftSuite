@@ -6,8 +6,10 @@ import { Workspace } from '@/components/Workspace';
 import { SeriesWorkspace } from '@/components/SeriesWorkspace';
 import { ChatWorkspace } from '@/components/ChatWorkspace';
 import { SettingsModal } from '@/components/SettingsModal';
+import { WelcomeModeModal } from '@/components/WelcomeModeModal';
 import { TitleBar } from '@/components/TitleBar';
 import { useStore, AppState } from '@/lib/store';
+import { useAICapabilities } from '@/hooks/useAICapabilities';
 import { PanelLeftOpen } from 'lucide-react';
 
 class ErrorBoundary extends React.Component<
@@ -37,8 +39,8 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="h-screen w-screen flex items-center justify-center p-6" style={{ background: 'radial-gradient(circle at top left, #a5b4fc, #e0e7ff 30%, #fef3c7 70%, #fda4af)' }}>
-          <div className="bg-white/80 backdrop-blur-xl p-8 rounded-2xl border border-white shadow-2xl max-w-md w-full text-center space-y-4">
+        <div className="h-screen w-screen flex items-center justify-center p-6 ds-app-backdrop">
+          <div className="bg-white/80 dark:bg-[#0b142c]/95 backdrop-blur-xl p-8 rounded-2xl border border-white dark:border-indigo-400/25 shadow-2xl max-w-md w-full text-center space-y-4">
             <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-xl font-bold">
               !
             </div>
@@ -70,6 +72,7 @@ class ErrorBoundary extends React.Component<
 
 export default function Page() {
   const [showSettings, setShowSettings] = useState(false);
+  const [welcomeDismissedForSession, setWelcomeDismissedForSession] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -80,6 +83,8 @@ export default function Page() {
   });
 
   const { state, createProject, setCurrentProject, importState } = useStore();
+  const { canChat } = useAICapabilities();
+  const showWelcomeModal = !state.settings.hideWelcomeModal && !welcomeDismissedForSession;
 
   const toggleSidebar = useCallback(() => {
     setIsSidebarCollapsed(prev => {
@@ -149,7 +154,7 @@ export default function Page() {
   }, [state, createProject, setCurrentProject, importState, toggleSidebar]);
 
   const currentTitle =
-    state.currentView === 'chat'
+    canChat && state.currentView === 'chat'
       ? 'AI Assistant & Worldbuilding Chat'
       : state.currentView === 'series'
         ? state.series.find(s => s.id === state.currentSeriesId)?.title || 'Series Workspace'
@@ -158,11 +163,10 @@ export default function Page() {
   return (
     <ErrorBoundary>
           <div
-            className="h-screen w-screen overflow-hidden flex flex-col font-sans text-slate-800 app-drag-region select-none"
-            style={{ background: 'radial-gradient(circle at top left, #a5b4fc, #e0e7ff 30%, #fef3c7 70%, #fda4af)' }}
+            className="h-screen w-screen overflow-hidden flex flex-col font-sans text-slate-800 dark:text-slate-100 app-drag-region select-none ds-app-backdrop"
           >
             <TitleBar currentTitle={currentTitle} />
-            <div className="flex-1 mx-6 mb-6 mt-0 bg-white/40 backdrop-blur-3xl rounded-2xl border border-white/40 shadow-2xl flex overflow-hidden min-h-0 relative app-no-drag">
+            <div className="flex-1 mx-6 mb-6 mt-0 bg-white/40 dark:bg-[#081024]/80 backdrop-blur-3xl rounded-2xl border border-white/40 dark:border-indigo-400/20 shadow-2xl flex overflow-hidden min-h-0 relative app-no-drag">
               <AppSidebar
                 onOpenSettings={() => setShowSettings(true)}
                 isCollapsed={isSidebarCollapsed}
@@ -177,14 +181,14 @@ export default function Page() {
                           e.stopPropagation();
                           toggleSidebar();
                         }}
-                        className="flex items-center justify-center p-1.5 bg-white/80 hover:bg-white text-slate-600 hover:text-indigo-600 rounded-lg shadow-xs border border-white/60 backdrop-blur-md transition-all hover:scale-105 active:scale-95 app-no-drag cursor-pointer"
+                        className="flex items-center justify-center p-1.5 bg-white/80 dark:bg-[#0d1730]/90 hover:bg-white dark:hover:bg-[#142246] text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 rounded-lg shadow-xs border border-white/60 dark:border-indigo-400/25 backdrop-blur-md transition-all hover:scale-105 active:scale-95 app-no-drag cursor-pointer"
                         title="Expand Sidebar (⌘B)"
                       >
                         <PanelLeftOpen size={18} />
                       </button>
                     </div>
             )}
-                    {state.currentView === 'chat' ? (
+                    {canChat && state.currentView === 'chat' ? (
                       <ChatWorkspace isSidebarCollapsed={isSidebarCollapsed} />
                     ) : state.currentView === 'series' ? (
                       <SeriesWorkspace isSidebarCollapsed={isSidebarCollapsed} />
@@ -198,6 +202,10 @@ export default function Page() {
                 <div className="app-no-drag select-auto">
                   <SettingsModal onClose={() => setShowSettings(false)} />
                 </div>
+              )}
+
+              {showWelcomeModal && !showSettings && (
+                <WelcomeModeModal onClose={() => setWelcomeDismissedForSession(true)} />
               )}
             </div>
           </ErrorBoundary>

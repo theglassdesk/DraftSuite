@@ -62,7 +62,7 @@ export function TitleBar({ currentTitle }: TitleBarProps) {
       <div className="w-28 shrink-0 flex items-center app-no-drag" />
 
       {/* Center: Title / Window Drag Area */}
-      <div className="flex-1 flex items-center justify-center text-xs font-medium text-slate-700/80 pointer-events-none truncate px-4">
+      <div className="flex-1 flex items-center justify-center text-xs font-medium text-slate-700/80 dark:text-slate-300/85 pointer-events-none truncate px-4">
         <span className="truncate">{displayTitle}</span>
       </div>
 
@@ -71,10 +71,10 @@ export function TitleBar({ currentTitle }: TitleBarProps) {
         {displayCount > 1 && (
           <button
             onClick={handleMoveToNextDisplay}
-            className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:text-indigo-600 bg-white/75 hover:bg-white rounded border border-white/80 hover:border-slate-200/80 shadow-2xs transition-all whitespace-nowrap app-no-drag cursor-pointer"
+            className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 bg-white/75 dark:bg-[#0d1730]/85 hover:bg-white dark:hover:bg-[#142246] rounded border border-white/80 dark:border-indigo-400/25 hover:border-slate-200/80 shadow-2xs transition-all whitespace-nowrap app-no-drag cursor-pointer"
             title="Move Window to Secondary Screen (⌘⌥→)"
           >
-            <Monitor size={11} className="text-indigo-600" />
+            <Monitor size={11} className="text-indigo-600 dark:text-indigo-400" />
             <span className="whitespace-nowrap">Move Screen</span>
           </button>
         )}

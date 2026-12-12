@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { useStore } from '@/lib/store';
-import { Settings, Plus, Book, ChevronRight, ChevronDown, Trash2, Library, Folder, MessageSquare, Upload, PanelLeftClose } from 'lucide-react';
+import { useAICapabilities } from '@/hooks/useAICapabilities';
+import { Settings, Plus, Book, ChevronRight, ChevronDown, Trash2, Library, Folder, MessageSquare, Upload, PanelLeftClose, Sun, Moon } from 'lucide-react';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
 
 interface AppSidebarProps {
@@ -12,7 +13,17 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollapse }: AppSidebarProps) {
-  const { state, setCurrentProject, setCurrentSeries, createProject, createSeries, deleteProject, deleteSeries, createChatSession, deleteChatSession, setCurrentChatSession } = useStore();
+  const { state, setCurrentProject, setCurrentSeries, createProject, createSeries, deleteProject, deleteSeries, createChatSession, deleteChatSession, setCurrentChatSession, updateSettings } = useStore();
+  const { canChat } = useAICapabilities();
+  const isDarkTheme = state.settings.theme === 'dark' || (
+    state.settings.theme === 'system' &&
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
+
+  const handleToggleTheme = () => {
+    updateSettings({ theme: isDarkTheme ? 'light' : 'dark' });
+  };
   const [expandedSeries, setExpandedSeries] = useState<Record<string, boolean>>({});
   const [showImportModal, setShowImportModal] = useState(false);
   const [importSeriesTarget, setImportSeriesTarget] = useState<string | undefined>(undefined);
@@ -53,8 +64,8 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
 
   return (
     <div
-      className={`bg-slate-900/10 backdrop-blur-md flex flex-col h-full overflow-hidden select-none transition-all duration-300 ease-in-out shrink-0 ${
-        isCollapsed ? 'w-0 opacity-0 border-r-0 pointer-events-none' : 'w-64 opacity-100 border-r border-white/20'
+      className={`bg-slate-900/10 dark:bg-[#050b1c]/90 backdrop-blur-md flex flex-col h-full overflow-hidden select-none transition-all duration-300 ease-in-out shrink-0 ${
+        isCollapsed ? 'w-0 opacity-0 border-r-0 pointer-events-none' : 'w-64 opacity-100 border-r border-white/20 dark:border-indigo-400/15'
       }`}
     >
       <div className="w-64 flex flex-col h-full">
@@ -248,6 +259,7 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
           </div>
 
           {/* PLANNING CHATS SECTION */}
+          {canChat && (
           <div>
             <div className="px-2 flex items-center justify-between mb-2">
               <button
@@ -297,16 +309,26 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
               </div>
             )}
           </div>
+          )}
 
         </div>
 
-        <div className="mt-auto p-4 border-t border-white/20 shrink-0">
+        <div className="mt-auto p-3 border-t border-white/20 dark:border-indigo-300/15 shrink-0 flex items-center gap-1.5">
           <button
             onClick={onOpenSettings}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-slate-600 hover:bg-white/20 transition-colors"
+            className="flex-1 flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm text-slate-600 dark:text-slate-300 hover:bg-white/20 dark:hover:bg-[#132042] transition-colors cursor-pointer"
           >
             <Settings size={14} />
             <span>Settings</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            className="p-2 rounded-lg text-slate-600 dark:text-indigo-300 hover:text-indigo-600 dark:hover:text-indigo-200 hover:bg-white/30 dark:hover:bg-[#132042] transition-colors shrink-0 cursor-pointer"
+            title={isDarkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={isDarkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {isDarkTheme ? <Sun size={15} /> : <Moon size={15} />}
           </button>
         </div>
 

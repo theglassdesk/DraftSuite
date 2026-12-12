@@ -5,6 +5,16 @@ export type Message = {
   content: string;
 };
 
+let inferenceAllowed = true;
+
+export function setInferenceAllowed(allowed: boolean) {
+  inferenceAllowed = allowed;
+}
+
+export function isInferenceAllowed() {
+  return inferenceAllowed;
+}
+
 export async function generateChatCompletion(
   apiUrl: string,
   model: string,
@@ -17,6 +27,9 @@ export async function generateChatCompletion(
   apiKey?: string,
   onChunk?: (delta: string, fullText: string) => void
 ) {
+  if (!inferenceAllowed) {
+    throw new Error('AI capabilities are currently disabled in Settings.');
+  }
   let timerId: NodeJS.Timeout | null = null;
   let isTimedOut = false;
   const controller = new AbortController();
