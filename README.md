@@ -2,6 +2,8 @@
 
 **DraftSuite** is a dedicated cross-platform desktop studio for planning, drafting, and editing commercial fiction—built for both **100% human, distraction-free writing** and **local or cloud AI-assisted workflows**.
 
+> **Ready to Install:** The completed DraftSuite desktop app is ready to download and install directly from **[draftsuiteapp.com](https://draftsuiteapp.com)**.
+
 Manage multi-book series, character bibles, chapter outlines, full manuscripts, and line-by-line revisions in a calm, local-first desktop app with **Midnight Navy Dark Mode**, **modular AI controls**, and built-in **Writing Guardrails**.
 
 ---
@@ -140,3 +142,9 @@ Open **Settings** (gear icon in the bottom-left corner, or `Cmd/Ctrl + ,`):
 * **No AI Needed?**: Simply flip **Enable AI Features** off in Settings or choose **Pure Writing Mode** in the startup picker.
 
 ![Settings — API Keys, Data Management & Engines](docs/images/settings-api-keys.png)
+
+---
+
+## Download DraftSuite Desktop
+
+Don't want to build from source? The completed desktop app is already packaged and ready to install from **[draftsuiteapp.com](https://draftsuiteapp.com)**.
