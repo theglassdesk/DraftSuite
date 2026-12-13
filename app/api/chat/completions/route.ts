@@ -53,13 +53,33 @@ async function streamOpenAICompatible(
     signal ? { signal } : undefined
   );
 
+  let emittedContent = false;
+  let lastFinishReason: string | undefined;
+  let lastRefusal: string | undefined;
+
   for await (const chunk of completion) {
-    const delta = chunk?.choices?.[0]?.delta;
+    const choice = chunk?.choices?.[0];
+    if (choice?.finish_reason) {
+      lastFinishReason = choice.finish_reason;
+    }
+    const delta = choice?.delta;
+    if (delta?.refusal) {
+      lastRefusal = (lastRefusal || '') + delta.refusal;
+    }
     if (delta?.content) {
+      emittedContent = true;
       send({ delta: delta.content });
     } else if (delta?.reasoning || delta?.thinking) {
       send({ thinking: true });
     }
+  }
+
+  if (!emittedContent) {
+    const details: string[] = [];
+    if (lastFinishReason) details.push(`Finish reason: ${lastFinishReason}`);
+    if (lastRefusal) details.push(`Refusal: ${lastRefusal}`);
+    const extraInfo = details.length > 0 ? ` (${details.join(', ')})` : '';
+    throw new Error(`Model '${params.model}' returned an empty stream${extraInfo}.`);
   }
 }
 

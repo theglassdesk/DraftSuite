@@ -369,7 +369,7 @@ export async function generateSynopsis(apiUrl: string, model: string, systemProm
     { role: 'system', content: PLANNING_SYSTEM_PROMPT },
     { role: 'user', content: `Write a detailed 2-3 paragraph synopsis for a novel titled "${title}".\n\nPremise: ${premise}${buildSeriesContextString(seriesContext)}\n\nDo not include any pleasantries, just the synopsis text.` }
   ];
-  return generateChatCompletion(apiUrl, model, messages, 0.8, 1500, provider, undefined, undefined, apiKey, onChunk);
+  return generateChatCompletion(apiUrl, model, messages, 0.8, undefined, provider, undefined, undefined, apiKey, onChunk);
 }
 
 export async function generateTitle(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string) {
@@ -377,7 +377,7 @@ export async function generateTitle(apiUrl: string, model: string, systemPrompt:
     { role: 'system', content: TITLE_SYSTEM_PROMPT },
     { role: 'user', content: `Based on the following synopsis, suggest a single, compelling title for the novel. Return ONLY the title text, nothing else. No quotes.${buildSeriesContextString(seriesContext)}\n\nSynopsis:\n${synopsis}` }
   ];
-  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, 50, provider, undefined, undefined, apiKey);
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
   return response.replace(/["']/g, '').trim();
 }
 

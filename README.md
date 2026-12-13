@@ -1,117 +1,142 @@
 # DraftSuite
 
-DraftSuite is a streamlined desktop-style interface for local and cloud novel generation pipelines. It enables authors to construct commercial-grade fiction from premise to final prose by managing outlines, worldbuilding bibles, character files, and chapter drafts, with robust guardrails to prevent "AI slop."
+**DraftSuite** is a dedicated cross-platform desktop studio for planning, drafting, and editing commercial fiction—built for both **100% human, distraction-free writing** and **local or cloud AI-assisted workflows**.
+
+Manage multi-book series, character bibles, chapter outlines, full manuscripts, and line-by-line revisions in a calm, local-first desktop app with **Midnight Navy Dark Mode**, **modular AI controls**, and built-in **Writing Guardrails**.
 
 ---
 
 ## Workspace Overview
 
-![Workspace Overview](docs/images/workspace-overview.png)
+![DraftSuite Workspace Overview](docs/images/workspace-overview-v2.png)
 
-> 📹 **Video Demo**: View the screen recording in [docs/images/cast-recording.mov](docs/images/cast-recording.mov).
+---
+
+## What's New in v0.2.0
+
+* **Modular AI Controls & Pure Writing Mode**: Turn AI completely off with one switch (blocking all AI UI and requests while keeping your projects, chats, and keys safe), or mix and match **Planning Chat**, **Drafting & Generation**, and **Editing & Analysis** independently.
+* **Startup Mode Picker**: Choose between *Pure Writing Mode*, *Full AI Assistance*, or a *Custom Mix* on launch—with a **"Don't show this again"** option (re-enableable anytime in Settings).
+* **Midnight Navy Dark Mode**: Switch between **Light**, **Dark (Navy)**, and **System** themes via Settings or the one-click Sun/Moon toggle in the sidebar.
+* **Local Non-AI Revision & Stats Tab**: When AI Editing is turned off, the Editing tab becomes a 100% local **Revision & Stats** studio featuring word counts, reading time, sentence-length pacing charts, cross-chapter Find & Replace (with Undo), and a customizable Crutch Words & Echoes scanner.
+* **Streaming Responses & Elapsed Timers**: Live streaming prose and elapsed timers with reasoning-model guidance across synopsis, beats, drafting, and line-by-line edits.
+* **In-App API Keys & Zero-CORS Local Models**: Configure Google Gemini, Anthropic Claude, OpenAI, OpenRouter, or local Ollama / LM Studio servers directly inside Settings—no `.env` editing required.
+* **Markdown Manuscript Import & Multi-Format Export**: Import existing `.md` manuscripts split by `##` chapter headers, and export individual chapters or full books to `.md`, `.doc`, `.txt`, or JSON backups (`draftsuite_backup_YYYY-MM-DD.json`).
 
 ---
 
 ## Core Features & Workflow
 
+### 1. Flexible Modes: Pure Writing or Modular AI
+Write completely offline and AI-free, or turn on only the AI assistants you want.
 
-![Foundation Tab](docs/images/foundatioin-tab.png)
+| Light Mode — Modular AI Toggles | Dark Mode (Navy) — Pure Writing Mode |
+| :---: | :---: |
+| ![Settings — Modular AI Toggles](docs/images/settings-ai-toggles.png) | ![Settings — Dark Navy Pure Writing Mode](docs/images/settings-dark-pure-writing.png) |
 
----
-
-### 2. The Drafting Tab (2-Step Verification)
-Drafting prose is handled in a controlled two-step pipeline to prevent hallucinated plots and geographical drift.
-
-* **Step 1: Pre-Draft Beat Check**:
-  * Clicking **"Write Chapter"** opens the **Pre-Draft Beats Verification** dialog.
-  * The model generates a list of sequential bullet beats for the chapter and explicitly confirms whether they overlap with forbidden boundaries (the next 3 chapters or reserved locations).
-  * You can review and edit these beats directly.
-* **Step 2: Generate Chapter Prose**:
-  * Once approved, the model writes the chapter prose by strictly expanding on your beats list, adhering to the Length Policy (2,500–3,500 words) and Content Discipline rules.
-
-![Pre-Draft Beats Verification Modal](docs/images/beats-check-modal.png)
-
-![Pre-Draft Beats Verification Modal - Step 2](docs/images/beats-check-modal-2.png)
+![Settings — Light Pure Writing Mode](docs/images/settings-light-pure-writing.png)
 
 ---
 
-### 3. The Editing Tab
-The Editing tab hosts the copyediting, line-editing, and formatting tools.
+### 2. The Foundation Tab (Story Bible & Continuity)
+Establish your novel's premise, expanded synopsis, character cast, and chapter outline—manually or with AI assistance.
 
-* **Selected Prose Highlight / Inline Edit**: Highlight any sentence or paragraph in the editor to request inline changes or rewrites.
-* **Manuscript Analysis**: Run analytical checks on pacing, dialogue, readability, repetitiveness, or check style matching against your Sample Prose.
+* **Book Settings**:
+  * **Pen Name & Genre** (with series inheritance)
+  * **Story So Far / Established Facts**: Track continuity details so reveals and character traits stay consistent across chapters.
+  * **Reserved Locations / Objects**: Lock future story elements so drafting stays inside the current chapter's boundaries.
+  * **System Prompt Override & Sample Prose (Style Reference)**: Tailor voice, pacing, and tone when AI Drafting is enabled.
+* **Series & Standalone Organization**: Group books into shared Series Bibles or manage standalone novels in the collapsible sidebar.
 
-![Selected Prose Highlight / Inline Edit](docs/images/editing-highlight.png)
+![Foundation Tab](docs/images/foundation-tab-v2.png)
 
-![Editing Tab Interface](docs/images/editing-tab.png)
+![Book Settings & Continuity](docs/images/book-settings-v2.png)
 
-![Editing Tab Interface - Analysis](docs/images/editing-tab-2.png)
+---
+
+### 3. Import Manuscripts & 2-Step Drafting
+Jump straight into drafting by adding chapters manually, building an outline, or importing an existing Markdown manuscript.
+
+* **Markdown Import (`.md`)**: Drag and drop any `.md` file with `##` chapter headings to create a new novel or append/replace chapters in an existing project.
+* **2-Step AI Drafting (when enabled)**:
+  1. **Pre-Draft Beats Verification**: Review and edit sequential scene beats before prose is written, checking against future chapter boundaries and reserved locations.
+  2. **Streaming Chapter Generation**: Stream chapter prose live with an elapsed timer, or highlight any passage in the editor for targeted inline revisions.
+* **Multi-Format Export**: Download individual chapters or your full manuscript as **Markdown (`.md`)**, **Word Document (`.doc`)**, or **Plain Text (`.txt`)**.
+
+![Import Manuscript Modal — Dark Mode](docs/images/import-manuscript-dark.png)
+
+---
+
+### 4. The Editing Tab (AI Editorial Studio & Local Revision Tools)
+
+#### When AI Editing Is Enabled
+Run targeted editorial passes across your **Full Manuscript** or a **Single Chapter**:
+
+* Choose between **Create Analysis Report**, **Generate Line-by-Line Edits**, or **Generate Both (Report & Line Edits)**.
+* Specialized tools for **Clichés**, **Pacing**, **Dialogue**, **AI-isms**, **Continuity**, **Show vs. Tell**, and more.
+* Review every suggested replacement side-by-side with clear editorial rationale and apply changes with one click (**Accept & Replace**).
+
+![Editing Tab — Dark Mode with Scope Selector](docs/images/editing-tab-dark.png)
+
+| Choose Editorial Mode | Live Progress & Elapsed Timer |
+| :---: | :---: |
+| ![Editing Tool Picker](docs/images/editing-tool-picker-dark.png) | ![Line-by-Line Edits Progress](docs/images/line-edits-progress-dark.png) |
+
+| Review Suggested Line Edits (Dark Mode) | Applied Line Edits (Light Mode) |
+| :---: | :---: |
+| ![Line-by-Line Edits Review](docs/images/line-edits-review-dark.png) | ![Line-by-Line Edits Applied](docs/images/line-edits-applied-light.png) |
+
+#### When AI Editing Is Disabled (Revision & Stats)
+DraftSuite automatically switches the Editing tab to a **100% local, zero-AI Revision & Stats** workspace:
+* **Manuscript Overview**: Total words, paragraphs, estimated reading time, drafted chapter progress, and average sentence length.
+* **Stats & Pacing**: Visual sentence-length distribution (short / medium / long) and chapter-by-chapter word count, dialogue %, and direct chapter jump links.
+* **Find & Replace**: Search and replace across all chapters or a single chapter with case-sensitive, whole-word, highlighted snippets, and one-click **Undo Replace**.
+* **Crutch Words & Echoes**: Customizable filter/crutch-word watchlist, top repeated words, and repeated 2-word phrases that jump directly into Find & Replace.
 
 ---
 
 ## Writing Guardrails
 
-This app includes built-in "Writing Guardrails" designed to prevent local (and cloud) models from generating "AI slop." You can configure these in the Settings menu:
+When AI Drafting is active, DraftSuite includes configurable **Writing Guardrails** in Settings to keep prose sharp and human:
 
-* **CRAFT.md Rules**: High-level instructions for good prose (Show don't tell, grounded descriptions).
-* **ANTI-SLOP.md**: A list of banned, overused AI words (tapestry, testament, delve).
-* **ANTI-PATTERNS.md**: Structural elements to avoid (neat wrap-ups, rhetorical questions at chapter ends).
-
-These instructions act as an "immune system" during the drafting phase to ensure higher-quality output.
+* **CRAFT.md Rules**: High-level prose craft directives (show don't tell, sensory grounding, distinct character voices).
+* **ANTI-SLOP.md**: Banned overused AI clichés and filler phrases.
+* **ANTI-PATTERNS.md**: Structural rules (no moralizing chapter wrap-ups, strict POV and continuity boundaries).
 
 ---
 
 ## Getting Started
 
 ### 1. Installation
-Clone the repository, install dependencies, and start the development server:
+Clone the repository, install dependencies, and launch the desktop app or local web server:
 
 ```bash
 # Clone the repository
-git clone https://github.com/theglassdesk/autonovel-ui.git
-cd autonovel-ui
+git clone https://github.com/theglassdesk/DraftSuite.git
+cd DraftSuite
 
 # Install dependencies
 npm install
 
-# Setup environment variables
-cp .env.example .env
-
-# Run local web server
-npm run dev
-
-# OR launch as a native cross-platform Desktop app (Electron)
+# Launch as a native cross-platform Desktop app (Electron)
 npm run electron:dev
+
+# OR run as a local web app on http://localhost:3000
+npm run dev
 ```
-Open `http://localhost:3000` in your browser, or enjoy the native desktop window via `npm run electron:dev`.
 
 ### 2. Desktop Packaging (macOS, Windows, Linux)
-To build standalone desktop installers for your operating system:
-- **macOS (`.dmg` & `.zip`)**: `npm run electron:build:mac`
-- **Windows (`.exe` NSIS installer & portable)**: `npm run electron:build:win`
-- **Linux (`.AppImage` & `.deb`)**: `npm run electron:build:linux`
+Build standalone desktop installers for your operating system:
+* **macOS (`.dmg` & `.zip`)**: `npm run electron:build:mac`
+* **Windows (`.exe` NSIS installer & portable)**: `npm run electron:build:win`
+* **Linux (`.AppImage` & `.deb`)**: `npm run electron:build:linux`
 
-See [DESKTOP.md](DESKTOP.md) for full desktop architecture details.
+See [DESKTOP.md](DESKTOP.md) for full desktop architecture, shortcuts, and packaging details.
 
-### 3. Configuration for Cloud API Models
-If you want to run cloud-based models (e.g. Google Gemini, Anthropic Claude, OpenRouter):
+### 3. Configuring Cloud or Local AI Providers (Optional)
+Open **Settings** (gear icon in the bottom-left corner, or `Cmd/Ctrl + ,`):
 
-1. Open your `.env` file in the root directory.
-2. Add your provider's API key (e.g., `GEMINI_API_KEY=your_key_here`).
-3. Save the file and restart the development server.
-4. Access the settings gear icon in the bottom-left corner of the app.
-5. In the settings modal, select the provider (e.g., `gemini`, `anthropic`, `openrouter`) for **Drafting**, **Chat**, and **Editing** models.
-6. Specify the desired model name by highlighting the model and typing the one you want (e.g., `gemini-2.5-flash`).
+* **Cloud Providers**: Enter your API keys directly in Settings for **Google Gemini**, **Anthropic Claude**, **OpenAI**, or **OpenRouter** (stored locally in your app; `.env` variables also work as a fallback).
+* **Local Models (Ollama / LM Studio / vLLM)**: Select **Local Inference** for Drafting, Chat, or Editing, choose the **Ollama (`11434`)** or **LM Studio (`1234`)** preset, and click **Scan Local Models**. Requests are proxied cleanly with zero CORS headaches.
+* **No AI Needed?**: Simply flip **Enable AI Features** off in Settings or choose **Pure Writing Mode** in the startup picker.
 
-### 3. Configuration for Local Models
-If you want to run completely local models (e.g. Llama-3, Mistral) via LM Studio or Ollama:
-
-1. Start your local inference server (e.g., LM Studio).
-2. Enable **CORS** in your local server settings.
-3. Access the settings gear icon in the bottom-left corner of the app.
-4. Set the API endpoint url to `http://127.0.0.1:1234/v1` (using the IP address avoids browser-level mixed-content blocks).
-5. Specify the model name.
-
-![Settings Modal Overview](docs/images/settings-modal.png)
-
-![Settings Modal Options](docs/images/settings-modal-2.png)
+![Settings — API Keys, Data Management & Engines](docs/images/settings-api-keys.png)

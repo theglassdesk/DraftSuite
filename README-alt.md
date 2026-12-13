@@ -1,122 +1,102 @@
-# AutoNovel UI — Workspace Guide
+# DraftSuite — Workspace Guide
 
-AutoNovel UI is a streamlined desktop-style interface for local and cloud novel generation pipelines. It enables authors to construct commercial-grade fiction from premise to final prose by managing outlines, worldbuilding bibles, character files, and chapter drafts, with robust guardrails to prevent "AI slop."
+**DraftSuite** is a local-first desktop writing studio for commercial fiction. Whether you prefer **100% distraction-free human writing** or a **modular local/cloud AI workflow**, DraftSuite organizes your entire novel pipeline—from series bibles and character sheets to chapter drafting and line-by-line revision.
 
 ---
 
 ## Workspace Overview
 
-![Workspace Overview](docs/images/workspace-overview.png)
-
-> 📹 **Video Demo**: View the screen recording in [docs/images/cast-recording.mov](docs/images/cast-recording.mov).
+![DraftSuite Workspace Overview](docs/images/workspace-overview-v2.png)
 
 ---
 
-## Core Features & Workflow
+## Writing Modes & Appearance
 
-The application divides the creative process into three distinct tabs: **Foundation**, **Drafting**, and **Editing**.
+### Startup Mode Picker & Modular AI Toggles
+On launch, DraftSuite lets you choose how you want to work—and remembers your choice once you click **Don't show this again** (you can re-enable the prompt or adjust toggles anytime in **Settings**):
 
-### 1. The Foundation Tab
-The Foundation tab is the "story bible" where you establish the core facts and guidelines for your project.
+* **Pure Writing Mode (No AI)**: Hides all AI buttons, prompts, and Planning Chats, blocks all outbound AI requests, and replaces the AI Editing tab with the local **Revision & Stats** studio. Your existing projects, chat history, and API keys are never deleted.
+* **Full AI Assistance**: Enables Planning Chat, AI Drafting & Outlining, and AI Editing & Analysis.
+* **Custom Mix**: Enable or disable **Planning Chat**, **Drafting & Generation**, and **Editing & Analysis** independently.
+
+### Light & Midnight Navy Dark Mode
+Toggle between **Light**, **Dark (Navy)**, and **System** in **Settings → Appearance**, or use the quick Sun/Moon button at the bottom of the sidebar.
+
+| Settings — Modular AI Toggles (Light) | Settings — Pure Writing Mode (Dark Navy) |
+| :---: | :---: |
+| ![Settings — Modular AI Toggles](docs/images/settings-ai-toggles.png) | ![Settings — Dark Navy Pure Writing Mode](docs/images/settings-dark-pure-writing.png) |
+
+---
+
+## Core Workflow
+
+DraftSuite divides each book into three focused tabs: **Foundation**, **Drafting**, and **Editing** (or **Revision & Stats** when AI Editing is off).
+
+### 1. The Foundation Tab (Story Bible)
+The Foundation tab is your novel's story bible and continuity hub:
 
 * **Book Settings**:
-  * **System Prompt Override**: Provide customized direction for the drafting model.
-  * **Story So Far / Established Facts**: Maintain a running list of lore, facts, and events already shown to the reader. The engine refers to this to avoid repeating reveals or re-introducing characters.
-  * **Reserved Locations / Objects**: Declare specific elements locked until future chapters (e.g. *"the Relay Core chamber"*). This keeps the model from rushing ahead geographically.
-  * **Sample Prose (Style DNA)**: Paste a sample of your writing style, voice register, and pacing metrics to serve as the prose standard.
+  * **Pen Name & Genre** (automatically inherits from your Series if part of one).
+  * **Story So Far / Established Facts**: Track established plot points, reveals, and continuity details across chapters.
+  * **Reserved Locations / Objects**: Keep future story locations and objects reserved for later chapters.
+  * **System Prompt Override & Sample Prose (Style Reference)** *(when AI Drafting is enabled)*: Guide voice, register, and pacing.
 * **Core Development**:
-  * **Premise**: Generate a synopsis.
-  * **Characters**: Automatically build out 8-10 characters (including protagonistic details, want/need, core lies, and physical descriptions).
-  * **Outline**: Build or expand a complete chapter outline table with POV tracking (supporting Dual-POV alternating structures).
+  * **Premise & Expanded Synopsis**: Write manually or stream an expanded synopsis from your premise.
+  * **Cast / Characters**: Build detailed character profiles (identity, physical description, distinct features, values, flaws, fears, want, need, and core lie)—manually or extracted from your synopsis / series bible.
+  * **Chapter Outline**: Add chapters manually or generate/extend a structured chapter outline with POV and Dual-POV tracking.
 
-![Foundation Tab](docs/images/foundatioin-tab.png)
+![Foundation Tab](docs/images/foundation-tab-v2.png)
 
----
-
-### 2. The Drafting Tab (2-Step Verification)
-Drafting prose is handled in a controlled two-step pipeline to prevent hallucinated plots and geographical drift.
-
-* **Step 1: Pre-Draft Beat Check**:
-  * Clicking **"Write Chapter"** opens the **Pre-Draft Beats Verification** dialog.
-  * The model generates a list of sequential bullet beats for the chapter and explicitly confirms whether they overlap with forbidden boundaries (the next 3 chapters or reserved locations).
-  * You can review and edit these beats directly.
-* **Step 2: Generate Chapter Prose**:
-  * Once approved, the model writes the chapter prose by strictly expanding on your beats list, adhering to the Length Policy (2,500–3,500 words) and Content Discipline rules.
-
-![Pre-Draft Beats Verification Modal](docs/images/beats-check-modal.png)
-
-![Pre-Draft Beats Verification Modal - Step 2](docs/images/beats-check-modal-2.png)
+![Book Settings](docs/images/book-settings-v2.png)
 
 ---
 
-### 3. The Editing Tab
-The Editing tab hosts the copyediting, line-editing, and formatting tools.
+### 2. The Drafting Tab & Markdown Import
+Write directly in the chapter editor, import an existing manuscript, or use 2-step AI drafting:
 
-* **Selected Prose Highlight / Inline Edit**: Highlight any sentence or paragraph in the editor to request inline changes or rewrites.
-* **Manuscript Analysis**: Run analytical checks on pacing, dialogue, readability, repetitiveness, or check style matching against your Sample Prose.
+* **Import Manuscript (`.md`)**: Drag and drop a Markdown file with `##` chapter headings to create a new novel or replace/append chapters in an existing project.
+* **2-Step AI Drafting *(optional)***:
+  1. **Pre-Draft Beats Verification**: Review and edit sequential scene beats before generating prose, checked against future chapters and reserved locations.
+  2. **Streaming Chapter Prose**: Watch prose stream live with an elapsed timer, and highlight any passage in the editor for targeted inline revisions.
+* **Export Anytime**: Download a single chapter or your full manuscript as `.md`, `.doc`, or `.txt`.
 
-![Selected Prose Highlight / Inline Edit](docs/images/editing-highlight.png)
-
-![Editing Tab Interface](docs/images/editing-tab.png)
-
-![Editing Tab Interface - Analysis](docs/images/editing-tab-2.png)
-
-
+![Import Manuscript Modal](docs/images/import-manuscript-dark.png)
 
 ---
 
-## Writing Guardrails
+### 3. The Editing Tab (AI Studio or Local Revision & Stats)
 
-This app includes built-in "Writing Guardrails" designed to prevent local (and cloud) models from generating "AI slop." You can configure these in the Settings menu:
+#### AI Editorial Studio *(when AI Editing is enabled)*
+Scope your pass to the **Full Manuscript** or a **Single Chapter**, then choose **Create Analysis Report**, **Generate Line-by-Line Edits**, or **Generate Both**:
 
-* **CRAFT.md Rules**: High-level instructions for good prose (Show don't tell, grounded descriptions).
-* **ANTI-SLOP.md**: A list of banned, overused AI words (tapestry, testament, delve).
-* **ANTI-PATTERNS.md**: Structural elements to avoid (neat wrap-ups, rhetorical questions at chapter ends).
+* Dedicated editorial passes for **Clichés**, **Pacing**, **Dialogue**, **AI-isms**, **Continuity**, **Show vs. Tell**, and more.
+* Live elapsed timer with cancel support and configurable timeout (1–15 minutes).
+* Review every suggested replacement with rationale and apply edits individually with **Accept & Replace**.
 
-These instructions act as an "immune system" during the drafting phase to ensure higher-quality output.
+![Editing Tab — Dark Mode](docs/images/editing-tab-dark.png)
+
+| Editing Mode Picker | Line-by-Line Edits Review |
+| :---: | :---: |
+| ![Editing Tool Picker](docs/images/editing-tool-picker-dark.png) | ![Line-by-Line Edits Review](docs/images/line-edits-review-dark.png) |
+
+![Line-by-Line Edits Applied](docs/images/line-edits-applied-light.png)
+
+#### Local Revision & Stats *(when AI Editing is disabled)*
+100% local, instant manuscript analysis with zero AI calls:
+* **Overview Metrics**: Total words, paragraphs, estimated reading time, drafted chapter count, and average sentence length.
+* **Stats & Pacing**: Sentence-length distribution bar (short / medium / long) and chapter-by-chapter word counts, dialogue %, and one-click jump links back to Drafting.
+* **Cross-Chapter Find & Replace**: Case-sensitive and whole-word search with highlighted context snippets, Replace All, and one-click **Undo Replace**.
+* **Crutch Words & Echoes**: Customizable filter-word watchlist, top repeated words, and repeated 2-word phrases that click straight into Find & Replace.
 
 ---
 
-## Getting Started
+## Writing Guardrails & Provider Setup
 
-### 1. Installation
-Clone the repository, install dependencies, and start the development server:
+When AI features are enabled, open **Settings** (`Cmd/Ctrl + ,`) to configure:
 
-```bash
-# Clone the repository
-git clone https://github.com/theglassdesk/autonovel-ui.git
-cd autonovel-ui
+* **API Keys**: Enter **Google Gemini**, **Anthropic Claude**, **OpenAI**, or **OpenRouter** keys directly in the app (stored locally; `.env` keys work as fallback).
+* **Local Models**: Select **Local Inference** and choose the **Ollama (`11434`)** or **LM Studio (`1234`)** preset, then click **Scan Local Models**.
+* **Writing Guardrails**: Customize `CRAFT.md` rules, `ANTI-SLOP.md` banned words, and `ANTI-PATTERNS.md` structural bans.
+* **Data Management**: Continuous local auto-save plus one-click JSON backup export (`draftsuite_backup_YYYY-MM-DD.json`) and import.
 
-# Install dependencies
-npm install
-
-# Setup environment variables
-cp .env.example .env
-
-# Run local server
-npm run dev
-```
-Open `http://localhost:3001` in your browser.
-
-### 2. Configuration for Cloud API Models
-If you want to run cloud-based models (e.g. Google Gemini, Anthropic Claude, OpenRouter):
-
-1. Open your `.env` file in the root directory.
-2. Add your provider's API key (e.g., `GEMINI_API_KEY=your_key_here`).
-3. Save the file and restart the development server.
-4. Access the settings gear icon in the bottom-left corner of the app.
-5. In the settings modal, select the provider (e.g., `gemini`, `anthropic`, `openrouter`) for **Drafting**, **Chat**, and **Editing** models.
-6. Specify the desired model name by highlighting the model and typing the one you want (e.g., `gemini-2.5-flash`).
-
-### 3. Configuration for Local Models
-If you want to run completely local models (e.g. Llama-3, Mistral) via LM Studio or Ollama:
-
-1. Start your local inference server (e.g., LM Studio).
-2. Enable **CORS** in your local server settings.
-3. Access the settings gear icon in the bottom-left corner of the app.
-4. Set the API endpoint url to `http://127.0.0.1:1234/v1` (using the IP address avoids browser-level mixed-content blocks).
-5. Specify the model name.
-
-![Settings Modal Overview](docs/images/settings-modal.png)
-
-![Settings Modal Options](docs/images/settings-modal-2.png)
+![Settings — API Keys & Engines](docs/images/settings-api-keys.png)
