@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useStore, AppState, ThemeMode } from '@/lib/store';
+import { showAlert } from '@/lib/dialogs';
 import { useAICapabilities } from '@/hooks/useAICapabilities';
 import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw, CheckCircle2, FileText, Sparkles, MessageSquare, PenTool, Wand2, Sun, Moon, Monitor } from 'lucide-react';
 
@@ -197,12 +198,12 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           const parsed = JSON.parse(res.content) as AppState;
           if (parsed && parsed.projects) {
             importState(parsed);
-            alert('Project data imported successfully!');
+            await showAlert('Project data imported successfully!');
           } else {
-            alert('Invalid backup file format.');
+            await showAlert('Invalid backup file format.', { type: 'error' });
           }
         } catch (err) {
-          alert('Failed to parse backup file.');
+          await showAlert('Failed to parse backup file.', { type: 'error' });
         }
       }
     }
@@ -212,20 +213,20 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
         const result = event.target?.result;
         if (typeof result === 'string') {
           const parsed = JSON.parse(result) as AppState;
           if (parsed && parsed.projects) {
             importState(parsed);
-            alert('Project data imported successfully!');
+            await showAlert('Project data imported successfully!');
           } else {
-            alert('Invalid backup file format.');
+            await showAlert('Invalid backup file format.', { type: 'error' });
           }
         }
       } catch (err) {
-        alert('Failed to parse backup file.');
+        await showAlert('Failed to parse backup file.', { type: 'error' });
       }
     };
     reader.readAsText(file);
@@ -544,7 +545,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                       if (json.logPath && window.electronAPI?.showItemInFolder) {
                         await window.electronAPI.showItemInFolder(json.logPath);
                       } else if (json.logPath) {
-                        alert(`Logs are saved to:\n${json.logPath}`);
+                        await showAlert(`Logs are saved to:\n${json.logPath}`);
                       }
                     } catch (e) {
                       console.error("Failed to open logs", e);

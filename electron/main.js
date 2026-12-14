@@ -362,17 +362,32 @@ ipcMain.handle('app:getPlatformInfo', () => ({
   node: process.versions.node,
 }));
 
+function restoreMainWindowFocus() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow.focus();
+    mainWindow.webContents.focus();
+  }
+}
+
 ipcMain.handle('dialog:openFile', async (_event, options = {}) => {
-  if (!mainWindow) return null;
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ['openFile'],
-    filters: options.filters || [
-      { name: 'All Supported Files', extensions: ['json', 'md', 'txt'] },
-      { name: 'JSON Projects', extensions: ['json'] },
-      { name: 'Manuscript Documents', extensions: ['md', 'txt'] },
-    ],
-    ...options,
-  });
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  let result;
+  try {
+    result = await dialog.showOpenDialog(mainWindow, {
+      properties: ['openFile'],
+      filters: options.filters || [
+        { name: 'All Supported Files', extensions: ['json', 'md', 'txt'] },
+        { name: 'JSON Projects', extensions: ['json'] },
+        { name: 'Manuscript Documents', extensions: ['md', 'txt'] },
+      ],
+      ...options,
+    });
+  } finally {
+    restoreMainWindowFocus();
+  }
   if (result.canceled || !result.filePaths.length) {
     return null;
   }
@@ -382,17 +397,22 @@ ipcMain.handle('dialog:openFile', async (_event, options = {}) => {
 });
 
 ipcMain.handle('dialog:saveFile', async (_event, options = {}) => {
-  if (!mainWindow) return null;
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: options.title || 'Save File',
-    defaultPath: options.defaultPath || 'novel-project.json',
-    filters: options.filters || [
-      { name: 'JSON Project', extensions: ['json'] },
-      { name: 'Markdown Manuscript', extensions: ['md'] },
-      { name: 'Text Document', extensions: ['txt'] },
-    ],
-    ...options,
-  });
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  let result;
+  try {
+    result = await dialog.showSaveDialog(mainWindow, {
+      title: options.title || 'Save File',
+      defaultPath: options.defaultPath || 'novel-project.json',
+      filters: options.filters || [
+        { name: 'JSON Project', extensions: ['json'] },
+        { name: 'Markdown Manuscript', extensions: ['md'] },
+        { name: 'Text Document', extensions: ['txt'] },
+      ],
+      ...options,
+    });
+  } finally {
+    restoreMainWindowFocus();
+  }
   if (result.canceled || !result.filePath) {
     return null;
   }
@@ -400,6 +420,25 @@ ipcMain.handle('dialog:saveFile', async (_event, options = {}) => {
     await fs.promises.writeFile(result.filePath, options.content, 'utf-8');
   }
   return { filePath: result.filePath, fileName: path.basename(result.filePath) };
+});
+
+ipcMain.handle('dialog:showMessageBox', async (_event, options = {}) => {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return { response: 0, checkboxChecked: false };
+  }
+  try {
+    return await dialog.showMessageBox(mainWindow, {
+      type: options.type || 'info',
+      title: options.title || 'DraftSuite',
+      message: options.message || '',
+      detail: options.detail,
+      buttons: options.buttons || ['OK'],
+      defaultId: options.defaultId ?? 0,
+      cancelId: options.cancelId,
+    });
+  } finally {
+    restoreMainWindowFocus();
+  }
 });
 
 ipcMain.handle('fs:readFile', async (_event, filePath) => {

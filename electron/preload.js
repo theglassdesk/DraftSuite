@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Native File Dialogs & Filesystem operations
   showOpenDialog: (options) => ipcRenderer.invoke('dialog:openFile', options),
   showSaveDialog: (options) => ipcRenderer.invoke('dialog:saveFile', options),
+  showMessageBox: (options) => ipcRenderer.invoke('dialog:showMessageBox', options),
   readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
   writeFile: (filePath, data) => ipcRenderer.invoke('fs:writeFile', filePath, data),
 

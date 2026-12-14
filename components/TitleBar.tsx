@@ -54,8 +54,8 @@ export function TitleBar({ currentTitle }: TitleBarProps) {
   return (
     <div
       onDoubleClick={handleDoubleClick}
-      className={`h-9 w-full flex items-center justify-between px-3 select-none app-drag-region shrink-0 z-40 ${
-        isMac ? 'pl-20' : 'pl-3'
+      className={`h-9 w-full flex items-center justify-between px-3 select-none shrink-0 z-40 ${
+        isMac ? 'app-drag-region pl-20' : 'pl-3'
       }`}
     >
       {/* Left spacing/balancer */}

@@ -163,7 +163,7 @@ export default function Page() {
   return (
     <ErrorBoundary>
           <div
-            className="h-screen w-screen overflow-hidden flex flex-col font-sans text-slate-800 dark:text-slate-100 app-drag-region select-none ds-app-backdrop"
+            className="h-screen w-screen overflow-hidden flex flex-col font-sans text-slate-800 dark:text-slate-100 ds-app-backdrop"
           >
             <TitleBar currentTitle={currentTitle} />
             <div className="flex-1 mx-6 mb-6 mt-0 bg-white/40 dark:bg-[#081024]/80 backdrop-blur-3xl rounded-2xl border border-white/40 dark:border-indigo-400/20 shadow-2xl flex overflow-hidden min-h-0 relative app-no-drag">

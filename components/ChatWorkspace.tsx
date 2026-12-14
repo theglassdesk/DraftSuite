@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useStore, ChatAttachment } from '@/lib/store';
+import { showConfirm } from '@/lib/dialogs';
 import { generateChatCompletion } from '@/lib/inference';
 import { useElapsedTimer, formatElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { Loader2, Send, Book, Bot, User, Copy, Download, Trash2, Check, MessageSquare, Square, Paperclip, FileText, X, Eye } from 'lucide-react';
@@ -583,8 +584,8 @@ export function ChatWorkspace({ isSidebarCollapsed = false }: { isSidebarCollaps
     URL.revokeObjectURL(url);
   };
 
-  const handleClearChat = () => {
-    if (confirm('Are you sure you want to clear the chat history?')) {
+  const handleClearChat = async () => {
+    if (await showConfirm('Are you sure you want to clear the chat history?', { type: 'warning' })) {
       if (currentSession) {
         updateChatSession(currentSession.id, { messages: [] });
       }

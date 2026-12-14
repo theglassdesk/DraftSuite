@@ -26,6 +26,15 @@ export interface ElectronAPI {
     filters?: Array<{ name: string; extensions: string[] }>;
     content?: string;
   }) => Promise<{ filePath: string; fileName: string } | null>;
+  showMessageBox?: (options: {
+    type?: 'none' | 'info' | 'error' | 'question' | 'warning';
+    title?: string;
+    message: string;
+    detail?: string;
+    buttons?: string[];
+    defaultId?: number;
+    cancelId?: number;
+  }) => Promise<{ response: number; checkboxChecked?: boolean }>;
   readFile: (filePath: string) => Promise<string>;
   writeFile: (filePath: string, data: string) => Promise<boolean>;
   openExternal: (url: string) => Promise<void>;

@@ -12,6 +12,13 @@
   -webkit-app-region: no-drag;
 }
 
+input,
+textarea {
+  -webkit-app-region: no-drag;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* Hide Next.js dev overlay indicator badge */
 nextjs-portal {
   display: none !important;

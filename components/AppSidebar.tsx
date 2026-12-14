@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useStore } from '@/lib/store';
+import { showConfirm } from '@/lib/dialogs';
 import { useAICapabilities } from '@/hooks/useAICapabilities';
 import { Settings, Plus, Book, ChevronRight, ChevronDown, Trash2, Library, Folder, MessageSquare, Upload, PanelLeftClose, Sun, Moon } from 'lucide-react';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
@@ -151,9 +152,9 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
                           <span className="truncate text-left font-medium">{s.title || 'Untitled Series'}</span>
                         </button>
                         <button
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
-                            if (confirm('Delete this series? Books inside will become standalone novels.')) {
+                            if (await showConfirm('Delete this series? Books inside will become standalone novels.', { type: 'warning' })) {
                               deleteSeries(s.id);
                             }
                           }}
@@ -180,9 +181,9 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
                                 <span className="truncate text-left text-xs">{p.title || 'Untitled'}</span>
                               </button>
                               <button
-                                onClick={(e) => {
+                                onClick={async (e) => {
                                   e.stopPropagation();
-                                  if (confirm('Delete this book?')) deleteProject(p.id);
+                                  if (await showConfirm('Delete this book?', { type: 'warning' })) deleteProject(p.id);
                                 }}
                                 className="p-1 text-slate-400/50 hover:text-red-500 hover:bg-white/30 rounded-md transition-all shrink-0 opacity-0 group-hover:opacity-100"
                                 title="Delete Book"
@@ -241,9 +242,9 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
                       <span className="truncate text-left">{p.title || 'Untitled'}</span>
                     </button>
                     <button
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
-                        if (confirm('Are you sure? This can\'t be undone.')) {
+                        if (await showConfirm("Are you sure? This can't be undone.", { type: 'warning' })) {
                           deleteProject(p.id);
                         }
                       }}
@@ -293,9 +294,9 @@ export function AppSidebar({ onOpenSettings, isCollapsed = false, onToggleCollap
                       <span className="truncate text-left">{c.title || 'Untitled Chat'}</span>
                     </button>
                     <button
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
-                        if (confirm('Delete this chat session?')) {
+                        if (await showConfirm('Delete this chat session?', { type: 'warning' })) {
                           deleteChatSession(c.id);
                         }
                       }}
