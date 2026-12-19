@@ -385,6 +385,53 @@ function buildGuardrailsBlock(guardrails?: WritingGuardrails, intro?: string): s
   return `${header}${parts.join('\n\n')}\n\n---------------------------------------\n\n`;
 }
 
+function findPovCharacter(povName?: string, characters?: any[]): any | undefined {
+  if (!povName || !povName.trim() || !characters || characters.length === 0) return undefined;
+  const target = povName.trim().toLowerCase();
+
+  // 1. Exact full-name match
+  const exact = characters.find(c => typeof c?.name === 'string' && c.name.trim().toLowerCase() === target);
+  if (exact) return exact;
+
+  // 2. First-name or substring match (e.g. "Annie" matching "Annie Mercer")
+  return characters.find(c => {
+    if (typeof c?.name !== 'string') return false;
+    const name = c.name.trim().toLowerCase();
+    return name.includes(target) || target.includes(name) || name.split(/\s+/)[0] === target.split(/\s+/)[0];
+  });
+}
+
+function buildActivePovVoiceBlock(povName?: string, characters?: any[], previousPovName?: string): string {
+  const povChar = findPovCharacter(povName, characters);
+  if (!povChar) return '';
+
+  const lines: string[] = [];
+  lines.push(`Active POV Character: ${povChar.name}${povChar.role ? ` (${povChar.role})` : ''}`);
+  if (povChar.identity) lines.push(`Identity & Background: ${povChar.identity}`);
+  if (povChar.description) lines.push(`Overview: ${povChar.description}`);
+  if (povChar.distinctFeatures) lines.push(`Voice, Cadence & Mannerisms: ${povChar.distinctFeatures}`);
+  if (povChar.coreValues) lines.push(`Core Values: ${povChar.coreValues}`);
+  if (povChar.flaws) lines.push(`Flaws & Blind Spots: ${povChar.flaws}`);
+  if (povChar.fears) lines.push(`Deepest Fears: ${povChar.fears}`);
+  if (povChar.want) lines.push(`Want (External Goal): ${povChar.want}`);
+  if (povChar.need) lines.push(`Need (Internal Growth): ${povChar.need}`);
+  if (povChar.lie) lines.push(`The Lie They Believe: ${povChar.lie}`);
+
+  let block = `--- ACTIVE POV CHARACTER VOICE ANCHOR ---\n`;
+  block += `Every line of narration, internal monologue, sensory filtering, and dialogue rhythm MUST be unmistakably filtered through ${povChar.name}'s distinct voice and psychology:\n\n`;
+  block += `${lines.join('\n')}\n\n`;
+  block += `VOICE DISCIPLINE:\n`;
+  block += `- Filter what the narrator notices, ignores, and how they interpret other people strictly through ${povChar.name}'s background, values, flaws, and emotional defenses.\n`;
+  block += `- Match ${povChar.name}'s natural speech rhythm, vocabulary, and level of emotional guardedness or openness.\n`;
+
+  if (previousPovName && previousPovName.trim() !== '' && previousPovName.trim().toLowerCase() !== povChar.name.trim().toLowerCase()) {
+    block += `- POV SWITCH ALERT: The previous chapter was narrated by ${previousPovName}. Do NOT carry over ${previousPovName}'s voice, humor style, sentence rhythm, or internal monologue habits into this chapter. The shift into ${povChar.name}'s head must feel immediately distinct.\n`;
+  }
+
+  block += `\n`;
+  return block;
+}
+
 export async function generateSynopsis(
   apiUrl: string,
   model: string,
@@ -637,6 +684,9 @@ export async function generateChapterBeats(
     userPrompt += `--- NARRATIVE PERSPECTIVE ---${povInstruction}`;
   }
 
+  const prevChapterDef = outline.find(c => c.chapterNumber === chapterNumber - 1);
+  userPrompt += buildActivePovVoiceBlock(chapterDef.pov, characters, prevChapterDef?.pov);
+
   if (characters && characters.length > 0) {
     userPrompt += `\n--- CHARACTER PROFILES ---\n${JSON.stringify(characters, null, 2)}\n\n`;
   }
@@ -743,6 +793,9 @@ export async function generateChapter(
   if (povInstruction) {
     userPrompt += `--- NARRATIVE PERSPECTIVE ---${povInstruction}`;
   }
+
+  const prevChapterDef = outline.find(c => c.chapterNumber === chapterNumber - 1);
+  userPrompt += buildActivePovVoiceBlock(chapterDef.pov, characters, prevChapterDef?.pov);
 
   if (characters && characters.length > 0) {
     userPrompt += `\n--- CHARACTER PROFILES ---\n${JSON.stringify(characters, null, 2)}\n\n`;
