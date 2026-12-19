@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '@/lib/store';
 import { useAICapabilities } from '@/hooks/useAICapabilities';
 import { generateSynopsis, generateCharacters, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate } from '@/lib/inference';
+import { parseVoiceProfileMarkdown } from '@/lib/voiceProfileParser';
 import { useElapsedTimer, formatElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { Loader2, Play, Check, ChevronRight, ChevronDown, FileText, Users, ListTree, BookOpen, PenTool, Wand2, Download, Plus, Trash2, MessageSquare, Layers, User, X, Library, Upload, BarChart3 } from 'lucide-react';
 import { EditingTab } from './EditingTab';
@@ -21,6 +22,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   const [expandedChars, setExpandedChars] = useState<Record<string, boolean>>({});
   const [isSettingsExpanded, setIsSettingsExpanded] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [voiceImportNotice, setVoiceImportNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const voiceProfileInputRef = useRef<HTMLInputElement>(null);
  
   // Inline editing state
   const [selectionRange, setSelectionRange] = useState<{ start: number; end: number; text: string } | null>(null);
@@ -116,9 +119,50 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     antiSlop: project.antiSlop?.trim() ? project.antiSlop : state.settings.antiSlop,
     antiPatterns: project.antiPatterns?.trim() ? project.antiPatterns : state.settings.antiPatterns,
   };
+  const effectiveSampleProse = project.sampleProse?.trim() ? project.sampleProse : (state.settings.sampleProse || '');
   const effectivePenName = project.penName || series?.penName;
   const seriesContext = series ? { premise: series.premise, penName: effectivePenName, previousBooksSummary: project.previousBooksSummary } : { penName: effectivePenName, previousBooksSummary: project.previousBooksSummary };
   const draftingApiKey = state.settings.apiKeys?.[state.settings.draftingProvider as keyof typeof state.settings.apiKeys] || '';
+
+  const handleImportBookVoiceProfile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !project) return;
+
+    try {
+      const text = await file.text();
+      const parsed = parseVoiceProfileMarkdown(text);
+      const updates: Partial<typeof project> = {};
+      const filledFields: string[] = [];
+
+      if (parsed.penName) { updates.penName = parsed.penName; filledFields.push('Pen Name'); }
+      if (parsed.genre) { updates.genre = parsed.genre; filledFields.push('Genre'); }
+      if (parsed.systemPrompt) { updates.systemPrompt = parsed.systemPrompt; filledFields.push('System Prompt'); }
+      if (parsed.craftRules) { updates.craftRules = parsed.craftRules; filledFields.push('Craft Rules'); }
+      if (parsed.antiSlop) { updates.antiSlop = parsed.antiSlop; filledFields.push('Banned Words'); }
+      if (parsed.antiPatterns) { updates.antiPatterns = parsed.antiPatterns; filledFields.push('Anti-Patterns'); }
+      if (parsed.sampleProse) { updates.sampleProse = parsed.sampleProse; filledFields.push('Sample Prose'); }
+
+      if (filledFields.length === 0) {
+        setVoiceImportNotice({
+          type: 'error',
+          text: 'No recognized Voice Profile sections were found in that file.'
+        });
+        return;
+      }
+
+      updateProject(project.id, updates);
+      setVoiceImportNotice({
+        type: 'success',
+        text: `Imported ${parsed.penName ? `${parsed.penName}'s ` : ''}Voice Profile — filled ${filledFields.join(', ')}.`
+      });
+    } catch (err: any) {
+      setVoiceImportNotice({
+        type: 'error',
+        text: err?.message || 'Failed to read Voice Profile file.'
+      });
+    }
+  };
 
   const handleGenerateSynopsis = async () => {
     setLoading('synopsis');
@@ -361,7 +405,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         previousChapterData,
         seriesContext,
         project.storySoFar,
-        project.sampleProse,
+        effectiveSampleProse,
         project.reservedLocations,
         draftingApiKey,
         (_delta, fullText) => setGeneratedBeats(fullText)
@@ -417,7 +461,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         previousChapterData,
         seriesContext,
         project.storySoFar,
-        project.sampleProse,
+        effectiveSampleProse,
         project.reservedLocations,
         approvedBeats,
         undefined,
@@ -509,7 +553,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         project.storySoFar,
         draftingApiKey,
         effectiveGuardrails,
-        project.sampleProse
+        effectiveSampleProse
       );
 
       setPendingRevision({
@@ -816,6 +860,58 @@ ${formattedText}
 
               {isSettingsExpanded && (
                 <div className="px-4 pb-4 pt-2 border-t border-slate-200/30 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                  {canDraft && (
+                    <div className="md:col-span-2 flex flex-col gap-2 bg-indigo-50/50 border border-indigo-200/50 rounded-lg p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-medium text-slate-800">Optional: Prefill from Voice Profile Studio</p>
+                          <p className="text-[10px] text-slate-500">
+                            Import a Voice Profile (.md) to auto-fill Pen Name, Genre, System Prompt, Guardrails, and Sample Prose for this book. Don&apos;t have one?{' '}
+                            <a
+                              href="https://www.draftsuiteapp.com/voice-profile"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-indigo-600 hover:text-indigo-800 underline font-medium"
+                            >
+                              Create a Voice DNA Profile →
+                            </a>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => voiceProfileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-white border border-indigo-200 rounded-md hover:bg-indigo-50 shadow-xs transition-colors shrink-0"
+                        >
+                          <Upload size={13} />
+                          Import Voice Profile (.md)
+                        </button>
+                        <input
+                          ref={voiceProfileInputRef}
+                          type="file"
+                          accept=".md,.txt,text/markdown,text/plain"
+                          onChange={handleImportBookVoiceProfile}
+                          className="hidden"
+                        />
+                      </div>
+                      {voiceImportNotice && (
+                        <div className={`text-[11px] px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 ${
+                          voiceImportNotice.type === 'success'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-red-50 text-red-700 border border-red-200'
+                        }`}>
+                          <span>{voiceImportNotice.text}</span>
+                          <button
+                            type="button"
+                            onClick={() => setVoiceImportNotice(null)}
+                            className="opacity-70 hover:opacity-100 shrink-0"
+                            aria-label="Dismiss notice"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Pen Name (Optional override)</label>
                     <input
@@ -917,7 +1013,7 @@ ${formattedText}
                       <textarea
                         value={project.sampleProse || ''}
                         onChange={e => updateProject(project.id, { sampleProse: e.target.value })}
-                        placeholder="Paste your sample prose style reference here..."
+                        placeholder={state.settings.sampleProse?.trim() ? "Inheriting Sample Prose from Settings (paste here to override for this book)..." : "Paste your sample prose style reference here..."}
                         className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[120px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
                       />
                     </div>

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useStore, AppState, ThemeMode } from '@/lib/store';
 import { showAlert } from '@/lib/dialogs';
 import { useAICapabilities } from '@/hooks/useAICapabilities';
+import { parseVoiceProfileMarkdown } from '@/lib/voiceProfileParser';
 import { X, Download, Upload, Key, Eye, EyeOff, ShieldCheck, RotateCw, CheckCircle2, FileText, Sparkles, MessageSquare, PenTool, Wand2, Sun, Moon, Monitor } from 'lucide-react';
 
 function ToggleSwitch({
@@ -43,6 +44,49 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const [chatModels, setChatModels] = useState<{id: string, label: string}[]>([]);
   const [editingModels, setEditingModels] = useState<{id: string, label: string}[]>([]);
   const [loadingDrafting, setLoadingDrafting] = useState(false);
+  const [voiceImportNotice, setVoiceImportNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const voiceProfileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImportGlobalVoiceProfile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const parsed = parseVoiceProfileMarkdown(text);
+      const updates: Partial<Pick<AppState['settings'], 'systemPrompt' | 'craftRules' | 'antiSlop' | 'antiPatterns' | 'sampleProse'>> = {};
+      const filledFields: string[] = [];
+
+      if (parsed.systemPrompt) { updates.systemPrompt = parsed.systemPrompt; filledFields.push('System Prompt'); }
+      if (parsed.craftRules) { updates.craftRules = parsed.craftRules; filledFields.push('Craft Rules'); }
+      if (parsed.antiSlop) { updates.antiSlop = parsed.antiSlop; filledFields.push('Banned Words'); }
+      if (parsed.antiPatterns) { updates.antiPatterns = parsed.antiPatterns; filledFields.push('Anti-Patterns'); }
+      if (parsed.sampleProse) { updates.sampleProse = parsed.sampleProse; filledFields.push('Sample Prose'); }
+
+      if (filledFields.length === 0) {
+        setVoiceImportNotice({
+          type: 'error',
+          text: 'No recognized Voice Profile sections were found in that file.'
+        });
+        return;
+      }
+
+      updateSettings(updates);
+      const perBookHint = (parsed.penName || parsed.genre)
+        ? ' (Pen Name and Genre can also be imported per-book in Book Settings.)'
+        : '';
+      setVoiceImportNotice({
+        type: 'success',
+        text: `Imported ${parsed.penName ? `${parsed.penName}'s ` : ''}Voice Profile — filled ${filledFields.join(', ')}.${perBookHint}`
+      });
+    } catch (err: any) {
+      setVoiceImportNotice({
+        type: 'error',
+        text: err?.message || 'Failed to read Voice Profile file.'
+      });
+    }
+  };
   const [loadingChat, setLoadingChat] = useState(false);
   const [loadingEditing, setLoadingEditing] = useState(false);
   const [isElectron, setIsElectron] = useState(() => typeof window !== 'undefined' && Boolean(window.electronAPI));
@@ -668,16 +712,6 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 Tip: Thinking/reasoning models may take a couple of minutes before text appears; Flash models are much faster for planning, characters, and outlines.
               </p>
             </div>
-            
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1">Base System Prompt</label>
-              <textarea
-                value={state.settings.systemPrompt}
-                onChange={(e) => updateSettings({ systemPrompt: e.target.value })}
-                rows={3}
-                className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-y font-mono text-xs"
-              />
-            </div>
           </div>
           )}
 
@@ -917,11 +951,66 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </div>
           )}
 
-          {/* Section: Guardrails */}
+          {/* Section: Base System Prompt & Guardrails */}
           {canDraft && (
           <div className="space-y-4">
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-gray-100 pb-2">Writing Guardrails</h3>
-            <p className="text-xs text-gray-500 mb-2">These act as the &quot;immune system&quot; during drafting, preventing the model from sounding like AI slop.</p>
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 mb-1">Base System Prompt</label>
+              <textarea
+                value={state.settings.systemPrompt}
+                onChange={(e) => updateSettings({ systemPrompt: e.target.value })}
+                rows={3}
+                className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-y font-mono text-xs"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 pt-2">
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Writing Guardrails</h3>
+              <button
+                type="button"
+                onClick={() => voiceProfileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md hover:bg-indigo-100 transition-colors"
+              >
+                <Upload size={12} />
+                Import Voice Profile (.md)
+              </button>
+              <input
+                ref={voiceProfileInputRef}
+                type="file"
+                accept=".md,.txt,text/markdown,text/plain"
+                onChange={handleImportGlobalVoiceProfile}
+                className="hidden"
+              />
+            </div>
+            <p className="text-xs text-gray-500 mb-2">
+              These act as the &quot;immune system&quot; during drafting, preventing the model from sounding like AI slop. Optionally import a Voice Profile (.md) to prefill your default System Prompt and Guardrails. Don&apos;t have one yet?{' '}
+              <a
+                href="https://www.draftsuiteapp.com/voice-profile"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-indigo-600 hover:text-indigo-800 underline font-medium"
+              >
+                Create a Voice DNA Profile →
+              </a>
+            </p>
+
+            {voiceImportNotice && (
+              <div className={`text-xs px-3 py-2 rounded-md flex items-center justify-between gap-2 ${
+                voiceImportNotice.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-red-50 text-red-700 border border-red-200'
+              }`}>
+                <span>{voiceImportNotice.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setVoiceImportNotice(null)}
+                  className="opacity-70 hover:opacity-100 shrink-0"
+                  aria-label="Dismiss notice"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">1. CRAFT.md Rules</label>
@@ -952,6 +1041,17 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 onChange={(e) => updateSettings({ antiPatterns: e.target.value })}
                 rows={4}
                 placeholder="Do not end chapters with rhetorical questions..."
+                className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-y font-mono text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 mb-1">4. Default Sample Prose (Style Reference)</label>
+              <textarea
+                value={state.settings.sampleProse || ''}
+                onChange={(e) => updateSettings({ sampleProse: e.target.value })}
+                rows={4}
+                placeholder="Optional: Paste a default sample prose passage to match your voice across books (can be overridden per-book in Book Settings)..."
                 className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-y font-mono text-xs"
               />
             </div>

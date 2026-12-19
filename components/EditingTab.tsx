@@ -386,6 +386,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
 
   const effectiveAntiSlop = project.antiSlop?.trim() ? project.antiSlop : state.settings.antiSlop;
+  const effectiveSampleProse = project.sampleProse?.trim() ? project.sampleProse : (state.settings.sampleProse || '');
+  const effectiveProject = { ...project, sampleProse: effectiveSampleProse };
 
   const draftedChapters = project.chapters.filter(c => c.content && c.content.trim() !== '');
 
@@ -425,8 +427,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
       return;
     }
 
-    if (tool === 'proseMatch' && !project.sampleProse?.trim()) {
-      setError("Please add Sample Prose in the Book Settings (Foundation tab) before running the Prose Style Match analysis.");
+    if (tool === 'proseMatch' && !effectiveSampleProse.trim()) {
+      setError("Please add Sample Prose in Settings or Book Settings (Foundation tab) before running the Prose Style Match analysis.");
       setLoadingEdits(false);
       return;
     }
@@ -460,7 +462,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         endpointURL,
         state.settings.editingModel,
         effectiveSystemPrompt,
-        project,
+        effectiveProject,
         displayedChapters,
         tool,
         state.settings.editingProvider,
@@ -503,8 +505,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
       return;
     }
 
-    if (tool === 'proseMatch' && !project.sampleProse?.trim()) {
-      setError("Please add Sample Prose in the Book Settings (Foundation tab) before running the Prose Style Match analysis.");
+    if (tool === 'proseMatch' && !effectiveSampleProse.trim()) {
+      setError("Please add Sample Prose in Settings or Book Settings (Foundation tab) before running the Prose Style Match analysis.");
       setLoading(false);
       return;
     }
@@ -539,7 +541,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         endpointURL,
         state.settings.editingModel,
         effectiveSystemPrompt,
-        project,
+        effectiveProject,
         displayedChapters,
         tool,
         state.settings.editingProvider,
@@ -580,7 +582,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         controller.signal,
         timeoutMs,
         editingApiKey,
-        project.sampleProse
+        effectiveSampleProse
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({
@@ -613,8 +615,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
       return;
     }
 
-    if (tool === 'proseMatch' && !project.sampleProse?.trim()) {
-      setError("Please add Sample Prose in the Book Settings (Foundation tab) before running the Prose Style Match analysis.");
+    if (tool === 'proseMatch' && !effectiveSampleProse.trim()) {
+      setError("Please add Sample Prose in Settings or Book Settings (Foundation tab) before running the Prose Style Match analysis.");
       setLoading(false);
       return;
     }
@@ -648,7 +650,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         endpointURL,
         state.settings.editingModel,
         effectiveSystemPrompt,
-        project,
+        effectiveProject,
         displayedChapters,
         tool,
         state.settings.editingProvider,
@@ -706,7 +708,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         controller.signal,
         timeoutMs,
         editingApiKey,
-        project.sampleProse
+        effectiveSampleProse
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({

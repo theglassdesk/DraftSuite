@@ -125,6 +125,7 @@ export type AppState = {
     craftRules: string;
     antiSlop: string;
     antiPatterns: string;
+    sampleProse: string;
     autoSaveToDisk: boolean;
     requestTimeoutMinutes: number;
     apiKeys: {
@@ -188,6 +189,7 @@ const defaultSettings = {
   craftRules: 'Show, don\'t tell. Prioritize sensory details (sensory: sight, sound, smell, touch, taste). Ground the reader in the physical space before jumping into dialogue. Ensure character voices are distinct and authentic.',
   antiSlop: 'AVOID these overused AI words and phrases: "tapestry", "testament", "symphony", "labyrinth", "shivers down spine", "let out a breath they didn\'t know they were holding", "eyes flashed", "needless to say", "in a world where", "a dance of", "delve".',
   antiPatterns: 'AVOID structural AI patterns:\n- Do not end chapters with moralizing summaries, rhetorical questions, or neat wrap-ups.\n- Avoid overly balanced dialogue where everyone speaks in complete, polite paragraphs.\n- Avoid sudden, unearned emotional shifts or overly therapeutic language ("I see you", "your feelings are valid").\n- CONTINUITY: Do NOT re-introduce characters or re-describe their physical traits if they were established in previous chapters.\n- POV CONSTRAINTS: Characters must NOT know things that happened in other POV chapters unless they were explicitly told or it is detailed in the outline.',
+  sampleProse: '',
   autoSaveToDisk: false,
   requestTimeoutMinutes: 5,
   apiKeys: {
