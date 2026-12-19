@@ -90,6 +90,9 @@ export type NovelProject = {
   seriesId?: string;
   penName?: string;
   systemPrompt?: string;
+  craftRules?: string;
+  antiSlop?: string;
+  antiPatterns?: string;
   previousBooksSummary?: string;
   storySoFar?: string;
   genre?: string;

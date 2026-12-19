@@ -385,6 +385,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
 
+  const effectiveAntiSlop = project.antiSlop?.trim() ? project.antiSlop : state.settings.antiSlop;
+
   const draftedChapters = project.chapters.filter(c => c.content && c.content.trim() !== '');
 
   const displayedChapters = selectedChapterNumber === 'all'
@@ -464,7 +466,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         state.settings.editingProvider,
         seriesContext,
         project.genre,
-        state.settings.antiSlop,
+        effectiveAntiSlop,
         controller.signal,
         timeoutMs,
         editingApiKey
@@ -543,7 +545,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         state.settings.editingProvider,
         seriesContext,
         project.genre,
-        state.settings.antiSlop,
+        effectiveAntiSlop,
         controller.signal,
         timeoutMs,
         editingApiKey
@@ -577,7 +579,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         state.settings.editingProvider,
         controller.signal,
         timeoutMs,
-        editingApiKey
+        editingApiKey,
+        project.sampleProse
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({
@@ -651,7 +654,7 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         state.settings.editingProvider,
         seriesContext,
         project.genre,
-        state.settings.antiSlop,
+        effectiveAntiSlop,
         controller.signal,
         timeoutMs,
         editingApiKey
@@ -702,7 +705,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         state.settings.editingProvider,
         controller.signal,
         timeoutMs,
-        editingApiKey
+        editingApiKey,
+        project.sampleProse
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({

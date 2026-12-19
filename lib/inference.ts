@@ -360,34 +360,88 @@ function buildSeriesContextString(seriesContext?: SeriesContext) {
   return str;
 }
 
-const PLANNING_SYSTEM_PROMPT = `You are an expert fiction planning agent and structural editor. Your job is to help plan, structure, and package commercial fiction. You specialize in genres with strong reader expectations, specifically dark romance, psychological thrillers, and small town contemporary romance/western romance.`;
+export type WritingGuardrails = {
+  craft: string;
+  antiSlop: string;
+  antiPatterns: string;
+};
 
-const TITLE_SYSTEM_PROMPT = `You are an expert fiction planning agent and structural editor. Your job is to help plan, structure, and package commercial fiction. You specialize in genres with strong reader expectations, specifically dark romance, psychological thrillers, and small town contemporary romance/western romance. When you create the book title, you must match the conventions of the requested genre. A small town romance title needs a cozy, community focused feel. A dark romance or thriller requires an intense or ominous tone. Keep titles memorable and under five words.`;
+function buildGuardrailsBlock(guardrails?: WritingGuardrails, intro?: string): string {
+  if (!guardrails) return '';
+  const parts: string[] = [];
+  if (guardrails.craft && guardrails.craft.trim() !== '') {
+    parts.push(`CRAFT GUIDELINES:\n${guardrails.craft.trim()}`);
+  }
+  if (guardrails.antiSlop && guardrails.antiSlop.trim() !== '') {
+    parts.push(`BANNED WORDS (DO NOT USE THESE WORDS/PHRASES):\n${guardrails.antiSlop.trim()}`);
+  }
+  if (guardrails.antiPatterns && guardrails.antiPatterns.trim() !== '') {
+    parts.push(`ANTI-PATTERNS (AVOID THESE STRUCTURES):\n${guardrails.antiPatterns.trim()}`);
+  }
+  if (parts.length === 0) return '';
+  const header = intro
+    ? `--- CRITICAL WRITING GUARDRAILS ---\n${intro}\n\n`
+    : `--- CRITICAL WRITING GUARDRAILS ---\n`;
+  return `${header}${parts.join('\n\n')}\n\n---------------------------------------\n\n`;
+}
 
-export async function generateSynopsis(apiUrl: string, model: string, systemPrompt: string, title: string, premise: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string, onChunk?: (delta: string, fullText: string) => void) {
+export async function generateSynopsis(
+  apiUrl: string,
+  model: string,
+  systemPrompt: string,
+  title: string,
+  premise: string,
+  provider?: string,
+  seriesContext?: SeriesContext,
+  apiKey?: string,
+  onChunk?: (delta: string, fullText: string) => void,
+  guardrails?: WritingGuardrails
+) {
+  const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails:');
   const messages: Message[] = [
-    { role: 'system', content: PLANNING_SYSTEM_PROMPT },
-    { role: 'user', content: `Write a detailed 2-3 paragraph synopsis for a novel titled "${title}".\n\nPremise: ${premise}${buildSeriesContextString(seriesContext)}\n\nDo not include any pleasantries, just the synopsis text.` }
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: `${guardrailsBlock}Write a detailed 2-3 paragraph synopsis for a novel titled "${title}".\n\nPremise: ${premise}${buildSeriesContextString(seriesContext)}\n\nDo not include any pleasantries, just the synopsis text.` }
   ];
   return generateChatCompletion(apiUrl, model, messages, 0.8, undefined, provider, undefined, undefined, apiKey, onChunk);
 }
 
-export async function generateTitle(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext, apiKey?: string) {
+export async function generateTitle(
+  apiUrl: string,
+  model: string,
+  systemPrompt: string,
+  synopsis: string,
+  provider?: string,
+  seriesContext?: SeriesContext,
+  apiKey?: string,
+  guardrails?: WritingGuardrails
+) {
+  const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails:');
   const messages: Message[] = [
-    { role: 'system', content: TITLE_SYSTEM_PROMPT },
-    { role: 'user', content: `Based on the following synopsis, suggest a single, compelling title for the novel. Return ONLY the title text, nothing else. No quotes.${buildSeriesContextString(seriesContext)}\n\nSynopsis:\n${synopsis}` }
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: `${guardrailsBlock}Based on the following synopsis, suggest a single, compelling title for the novel (memorable and under five words). Return ONLY the title text, nothing else. No quotes.${buildSeriesContextString(seriesContext)}\n\nSynopsis:\n${synopsis}` }
   ];
   const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
   return response.replace(/["']/g, '').trim();
 }
 
-export async function generateCharacters(apiUrl: string, model: string, systemPrompt: string, synopsis: string, provider?: string, seriesContext?: SeriesContext, isFromBible?: boolean, apiKey?: string) {
+export async function generateCharacters(
+  apiUrl: string,
+  model: string,
+  systemPrompt: string,
+  synopsis: string,
+  provider?: string,
+  seriesContext?: SeriesContext,
+  isFromBible?: boolean,
+  apiKey?: string,
+  guardrails?: WritingGuardrails
+) {
   const sourceType = isFromBible ? 'series bible (premise, lore, and world details)' : 'synopsis';
   const sourceLabel = isFromBible ? 'Series Bible' : 'Synopsis';
+  const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails:');
   const messages: Message[] = [
-    { role: 'system', content: PLANNING_SYSTEM_PROMPT },
+    { role: 'system', content: systemPrompt },
     {
-      role: 'user', content: `Based on the following ${sourceType}, create a list of EXACTLY 8 to 10 main and supporting characters.
+      role: 'user', content: `${guardrailsBlock}Based on the following ${sourceType}, create a list of EXACTLY 8 to 10 main and supporting characters.
 
 Since the source text might only mention a few characters by name, you MUST invent additional characters (such as rivals, associates, townspeople, or family members) to build out the story world and bring the total character count to between 8 and 10.${buildSeriesContextString(seriesContext)}
 
@@ -433,7 +487,8 @@ export async function generateOutline(
   povType?: string,
   dualPov?: boolean,
   seriesContext?: SeriesContext,
-  apiKey?: string
+  apiKey?: string,
+  guardrails?: WritingGuardrails
 ) {
   let templateInstruction = '';
   if (outlineTemplate && outlineTemplate.trim() !== '') {
@@ -450,9 +505,11 @@ export async function generateOutline(
     povInstruction += `Specify the character name whose perspective the chapter is from in the "pov" field.\n`;
   }
 
+  const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails while outlining:');
+
   const messages: Message[] = [
-    { role: 'system', content: PLANNING_SYSTEM_PROMPT },
-    { role: 'user', content: `Given the synopsis and characters, outline the chapters for the novel. You MUST generate exactly ${targetChapterCount} chapters.
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: `${guardrailsBlock}Given the synopsis and characters, outline the chapters for the novel. You MUST generate exactly ${targetChapterCount} chapters.
 
 ${povInstruction}${buildSeriesContextString(seriesContext)}
 
@@ -486,7 +543,8 @@ export async function continueOutline(
   povType?: string,
   dualPov?: boolean,
   seriesContext?: SeriesContext,
-  apiKey?: string
+  apiKey?: string,
+  guardrails?: WritingGuardrails
 ) {
   const lastChapter = currentOutline.length > 0 ? currentOutline[currentOutline.length - 1].chapterNumber : 0;
 
@@ -505,9 +563,11 @@ export async function continueOutline(
     povInstruction += `Specify the character name whose perspective the chapter is from in the "pov" field.\n`;
   }
 
+  const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails while outlining:');
+
   const messages: Message[] = [
-    { role: 'system', content: PLANNING_SYSTEM_PROMPT },
-    { role: 'user', content: `Given the synopsis, characters, and existing outline up to Chapter ${lastChapter}, generate the NEXT set of 5 to 10 chapters to continue the novel outline.
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: `${guardrailsBlock}Given the synopsis, characters, and existing outline up to Chapter ${lastChapter}, generate the NEXT set of 5 to 10 chapters to continue the novel outline.
 
 ${povInstruction}${buildSeriesContextString(seriesContext)}
 
@@ -614,9 +674,7 @@ export async function generateChapterBeats(
     userPrompt += `\n`;
   }
 
-  if (guardrails) {
-    userPrompt += `--- CRITICAL WRITING GUARDRAILS ---\nCRAFT GUIDELINES:\n${guardrails.craft}\n\nBANNED WORDS:\n${guardrails.antiSlop}\n\nANTI-PATTERNS:\n${guardrails.antiPatterns}\n\n---------------------------------------\n\n`;
-  }
+  userPrompt += buildGuardrailsBlock(guardrails);
 
   userPrompt += `--- BEAT PLANNING REQUEST ---\n` +
     `Generate a detailed, sequential numbered outline of 5 to 10 scene beats for Chapter ${chapterNumber}: "${chapterDef.title}".\n\n` +
@@ -723,9 +781,7 @@ export async function generateChapter(
     userPrompt += `\n`;
   }
 
-  if (guardrails) {
-    userPrompt += `--- CRITICAL WRITING GUARDRAILS ---\nYou MUST strictly adhere to the following rules while writing this chapter:\n\nCRAFT GUIDELINES:\n${guardrails.craft}\n\nBANNED WORDS (DO NOT USE THESE WORDS/PHRASES):\n${guardrails.antiSlop}\n\nANTI-PATTERNS (AVOID THESE STRUCTURES):\n${guardrails.antiPatterns}\n\n---------------------------------------\n\n`;
-  }
+  userPrompt += buildGuardrailsBlock(guardrails, 'You MUST strictly adhere to the following rules while writing this chapter:');
 
   if (sampleProse && sampleProse.trim() !== '') {
     userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nYou MUST write this chapter to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
@@ -791,12 +847,20 @@ export async function generateInlineEdit(
   provider?: string,
   seriesContext?: SeriesContext,
   storySoFar?: string,
-  apiKey?: string
+  apiKey?: string,
+  guardrails?: WritingGuardrails,
+  sampleProse?: string
 ) {
   let userPrompt = '';
   const seriesString = buildSeriesContextString(seriesContext);
   if (seriesString) {
     userPrompt += `${seriesString}\n\n`;
+  }
+
+  userPrompt += buildGuardrailsBlock(guardrails, 'You MUST strictly adhere to the following rules while rewriting the selected text:');
+
+  if (sampleProse && sampleProse.trim() !== '') {
+    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nYou MUST rewrite the selected text to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
   }
 
   if (storySoFar && storySoFar.trim() !== '') {
@@ -904,8 +968,8 @@ export async function generateManuscriptReport(
   }
 
   // Include Style Reference (Sample Prose) for proseMatch or Full analysis
-  if ((toolType === 'proseMatch' || toolType === 'full') && project.sampleProse && project.sampleProse.trim() !== '') {
-    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\n${project.sampleProse}\n\n`;
+  if (project.sampleProse && project.sampleProse.trim() !== '') {
+    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nWhen writing replacement prose ("newText"), strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${project.sampleProse}\n\n---------------------------------------\n\n`;
   }
 
   // Include Character Profiles for characterVoice or Full analysis
@@ -964,12 +1028,13 @@ export async function generateManuscriptReport(
   }
 
   userPrompt += `Focus area: ${toolInstruction}\n\n`;
+  if (genre && genre.trim() !== '') {
+    userPrompt += `Novel Genre: ${genre}\n\n`;
+  }
   userPrompt += `Provide a clear, structured editorial feedback report formatted with Markdown headers and bullet points. Include specific quotes from the manuscript and actionable revision advice.`;
 
-  const editorSystemPrompt = `You are an expert developmental book editor and copyeditor analyzing a manuscript for a ${genre || 'fiction'} novel.`;
-
   const messages: Message[] = [
-    { role: 'system', content: editorSystemPrompt },
+    { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt }
   ];
 
@@ -985,9 +1050,14 @@ export async function generateEditsFromReport(
   provider?: string,
   signal?: AbortSignal,
   timeoutMs?: number,
-  apiKey?: string
+  apiKey?: string,
+  sampleProse?: string
 ): Promise<{ chapterNumber: number; originalText: string; newText: string; explanation: string }[]> {
-  let userPrompt = `--- MANUSCRIPT CHAPTERS ---\n`;
+  let userPrompt = '';
+  if (sampleProse && sampleProse.trim() !== '') {
+    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nWhen writing replacement prose ("newText"), strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
+  }
+  userPrompt += `--- MANUSCRIPT CHAPTERS ---\n`;
   for (const ch of chapters) {
     userPrompt += `[CHAPTER ${ch.chapterNumber}]\n${ch.content}\n\n`;
   }
@@ -1000,10 +1070,8 @@ export async function generateEditsFromReport(
   userPrompt += `[\n  {\n    "chapterNumber": 1,\n    "originalText": "exact original excerpt from manuscript",\n    "newText": "improved replacement excerpt",\n    "explanation": "concise explanation of the edit"\n  }\n]\n\n`;
   userPrompt += `Return ONLY the raw JSON array. Do not include markdown blocks or conversational text.`;
 
-  const editorSystemPrompt = `You are an expert copyeditor creating structured line edits based on an editorial report.`;
-
   const messages: Message[] = [
-    { role: 'system', content: editorSystemPrompt },
+    { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt }
   ];
 
@@ -1047,8 +1115,8 @@ export async function generateDirectLineEdits(
     userPrompt += `--- BANNED WORDS & PHRASES (ANTI-SLOP) ---\n${antiSlop}\n\n`;
   }
 
-  if ((toolType === 'proseMatch' || toolType === 'full') && project.sampleProse && project.sampleProse.trim() !== '') {
-    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\n${project.sampleProse}\n\n`;
+  if (project.sampleProse && project.sampleProse.trim() !== '') {
+    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nWhen writing replacement prose ("newText"), strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${project.sampleProse}\n\n---------------------------------------\n\n`;
   }
 
   // Include Character Profiles for characterVoice or Full analysis
@@ -1107,16 +1175,17 @@ export async function generateDirectLineEdits(
   }
 
   userPrompt += `Focus area: ${toolInstruction}\n\n`;
+  if (genre && genre.trim() !== '') {
+    userPrompt += `Novel Genre: ${genre}\n\n`;
+  }
   userPrompt += `Extract 5 to 12 high-priority, specific line-by-line edits to improve the manuscript.\n\n`;
   userPrompt += `IMPORTANT: The "originalText" MUST match an exact substring from the manuscript character-for-character so it can be replaced in the editor.\n\n`;
   userPrompt += `Return your response EXACTLY as a JSON array of objects with the following keys:\n`;
   userPrompt += `[\n  {\n    "chapterNumber": 1,\n    "originalText": "exact original excerpt from manuscript",\n    "newText": "improved replacement excerpt",\n    "explanation": "concise explanation of the edit"\n  }\n]\n\n`;
   userPrompt += `Return ONLY the raw JSON array. Do not include markdown blocks or conversational text.`;
 
-  const editorSystemPrompt = `You are an expert copyeditor creating precise, actionable line edits for a ${genre || 'fiction'} novel.`;
-
   const messages: Message[] = [
-    { role: 'system', content: editorSystemPrompt },
+    { role: 'system', content: systemPrompt },
     { role: 'user', content: userPrompt }
   ];
 

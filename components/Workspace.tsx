@@ -110,7 +110,12 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   }
 
   const series = project.seriesId ? state.series.find(s => s.id === project.seriesId) : undefined;
-  const effectiveSystemPrompt = project.systemPrompt || series?.systemPrompt || state.settings.systemPrompt;
+  const effectiveSystemPrompt = project.systemPrompt?.trim() ? project.systemPrompt : (series?.systemPrompt?.trim() ? series.systemPrompt : state.settings.systemPrompt);
+  const effectiveGuardrails = {
+    craft: project.craftRules?.trim() ? project.craftRules : state.settings.craftRules,
+    antiSlop: project.antiSlop?.trim() ? project.antiSlop : state.settings.antiSlop,
+    antiPatterns: project.antiPatterns?.trim() ? project.antiPatterns : state.settings.antiPatterns,
+  };
   const effectivePenName = project.penName || series?.penName;
   const seriesContext = series ? { premise: series.premise, penName: effectivePenName, previousBooksSummary: project.previousBooksSummary } : { penName: effectivePenName, previousBooksSummary: project.previousBooksSummary };
   const draftingApiKey = state.settings.apiKeys?.[state.settings.draftingProvider as keyof typeof state.settings.apiKeys] || '';
@@ -130,7 +135,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         state.settings.draftingProvider,
         seriesContext,
         draftingApiKey,
-        (_delta, fullText) => setStreamingSynopsis(fullText)
+        (_delta, fullText) => setStreamingSynopsis(fullText),
+        effectiveGuardrails
       );
       updateProject(project.id, { synopsis: result });
     } catch (e: any) {
@@ -146,7 +152,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     setError(null);
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const result = await generateCharacters(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext, false, draftingApiKey);
+      const result = await generateCharacters(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext, false, draftingApiKey, effectiveGuardrails);
       const charactersWithIds = result.map((c: any) => ({
         id: c.id || crypto.randomUUID(),
         name: c.name || '',
@@ -185,7 +191,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         state.settings.draftingProvider,
         seriesContext,
         true,
-        draftingApiKey
+        draftingApiKey,
+        effectiveGuardrails
       );
       const charactersWithIds = result.map((c: any) => ({
         id: c.id || crypto.randomUUID(),
@@ -228,7 +235,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         project.povType || 'Third Person Limited',
         project.dualPov,
         seriesContext,
-        draftingApiKey
+        draftingApiKey,
+        effectiveGuardrails
       );
 
       // Initialize chapter data based on outline
@@ -265,7 +273,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         project.povType || 'Third Person Limited',
         project.dualPov,
         seriesContext,
-        draftingApiKey
+        draftingApiKey,
+        effectiveGuardrails
       );
 
       const combinedOutline = [...project.outline, ...newOutlineData];
@@ -325,11 +334,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
 
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const guardrails = {
-        craft: state.settings.craftRules,
-        antiSlop: state.settings.antiSlop,
-        antiPatterns: state.settings.antiPatterns,
-      };
+      const guardrails = effectiveGuardrails;
 
       let previousChapterData = undefined;
       if (chapNum > 1) {
@@ -380,11 +385,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
 
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const guardrails = {
-        craft: state.settings.craftRules,
-        antiSlop: state.settings.antiSlop,
-        antiPatterns: state.settings.antiPatterns,
-      };
+      const guardrails = effectiveGuardrails;
       const currentChapter = project.chapters.find(c => c.chapterNumber === chapNum);
       // We explicitly pass undefined for existingContent so the model generates a fresh chapter 
       // instead of attempting to rewrite the existing one.
@@ -462,7 +463,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     setError(null);
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const result = await generateTitle(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext, draftingApiKey);
+      const result = await generateTitle(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext, draftingApiKey, effectiveGuardrails);
       updateProject(project.id, { title: result });
     } catch (e: any) {
       setError(e.message);
@@ -506,7 +507,9 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         state.settings.draftingProvider,
         seriesContext,
         project.storySoFar,
-        draftingApiKey
+        draftingApiKey,
+        effectiveGuardrails,
+        project.sampleProse
       );
 
       setPendingRevision({
@@ -834,15 +837,50 @@ ${formattedText}
                     />
                   </div>
                   {canDraft && (
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-slate-700 mb-1">System Prompt Override</label>
-                      <textarea
-                        value={project.systemPrompt || ''}
-                        onChange={e => updateProject(project.id, { systemPrompt: e.target.value })}
-                        placeholder={project.seriesId ? "Inheriting from series..." : "Optional: Provide a custom system prompt to override the global defaults for this book."}
-                        className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                      />
-                    </div>
+                    <>
+                      <div className="md:col-span-2">
+                        <label className="block text-xs font-medium text-slate-700 mb-1">System Prompt Override</label>
+                        <textarea
+                          value={project.systemPrompt || ''}
+                          onChange={e => updateProject(project.id, { systemPrompt: e.target.value })}
+                          placeholder={project.seriesId ? "Inheriting from series..." : "Optional: Provide a custom system prompt to override the global defaults for this book."}
+                          className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                        />
+                      </div>
+                      <div className="md:col-span-2 space-y-3 pt-1">
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-0.5">Writing Guardrails Overrides (Optional)</label>
+                          <p className="text-[10px] text-slate-500">Leave blank to inherit from Settings → Writing Guardrails. Setting any field here overrides that guardrail for this book only.</p>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Craft Rules Override</label>
+                          <textarea
+                            value={project.craftRules || ''}
+                            onChange={e => updateProject(project.id, { craftRules: e.target.value })}
+                            placeholder="Inheriting Craft Rules from Settings..."
+                            className="w-full text-xs font-mono p-2 border border-white/40 rounded-lg bg-white/30 min-h-[64px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Banned Words / Anti-Slop Override</label>
+                          <textarea
+                            value={project.antiSlop || ''}
+                            onChange={e => updateProject(project.id, { antiSlop: e.target.value })}
+                            placeholder="Inheriting Banned Words from Settings..."
+                            className="w-full text-xs font-mono p-2 border border-white/40 rounded-lg bg-white/30 min-h-[64px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Anti-Patterns Override</label>
+                          <textarea
+                            value={project.antiPatterns || ''}
+                            onChange={e => updateProject(project.id, { antiPatterns: e.target.value })}
+                            placeholder="Inheriting Anti-Patterns from Settings..."
+                            className="w-full text-xs font-mono p-2 border border-white/40 rounded-lg bg-white/30 min-h-[64px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                          />
+                        </div>
+                      </div>
+                    </>
                   )}
                   <div className="md:col-span-2">
                     <label className="block text-xs font-medium text-slate-700 mb-1">Story So Far / Established Facts</label>
