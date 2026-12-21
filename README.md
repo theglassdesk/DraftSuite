@@ -14,6 +14,15 @@ Manage multi-book series, character bibles, chapter outlines, full manuscripts, 
 
 ---
 
+## What's New in v0.2.1
+
+* **Local Model Reliability & Reasoning Support**: Eliminated the 5-minute `Headers Timeout Error` on local models (Ollama, LM Studio, vLLM) by streaming internally over native HTTP with SSE keepalives, added reasoning/thinking heartbeats, wired configurable request timeouts up to **30 minutes** end-to-end, and added an optional **Skip Thinking / Reasoning for Local Models** toggle for faster generation with models like Gemma 4, Qwen 3, and DeepSeek-R1.
+* **Voice Profile (`.md`) Import & Style Continuity**: Import Markdown Voice Profiles directly in Settings, configure a global default Sample Prose reference, and carry your voice/style guidance into editorial passes.
+* **Active POV Voice Anchor & Per-Book Guardrails**: Added active POV character voice anchoring and POV-switch guards to beats and chapter drafting, along with per-book guardrail overrides.
+* **Windows Desktop Focus Fix**: Fixed an Electron focus-loss issue on Windows after native file dialogs and title-bar drag regions.
+
+---
+
 ## What's New in v0.2.0
 
 * **Modular AI Controls & Pure Writing Mode**: Turn AI completely off with one switch (blocking all AI UI and requests while keeping your projects, chats, and keys safe), or mix and match **Planning Chat**, **Drafting & Generation**, and **Editing & Analysis** independently.
