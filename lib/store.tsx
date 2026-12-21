@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
-import { setInferenceAllowed } from './inference';
+import { setInferenceAllowed, setInferenceOptions } from './inference';
 
 export type AISettings = {
   enabled: boolean;
@@ -128,6 +128,7 @@ export type AppState = {
     sampleProse: string;
     autoSaveToDisk: boolean;
     requestTimeoutMinutes: number;
+    disableLocalThinking: boolean;
     apiKeys: {
       gemini?: string;
       anthropic?: string;
@@ -192,6 +193,7 @@ const defaultSettings = {
   sampleProse: '',
   autoSaveToDisk: false,
   requestTimeoutMinutes: 5,
+  disableLocalThinking: false,
   apiKeys: {
     gemini: '',
     anthropic: '',
@@ -248,6 +250,7 @@ export function sanitizeLoadedState(parsed: any): AppState {
   if (typeof parsed.settings.antiPatterns === 'undefined') parsed.settings.antiPatterns = defaultSettings.antiPatterns;
   if (typeof parsed.settings.autoSaveToDisk === 'undefined') parsed.settings.autoSaveToDisk = defaultSettings.autoSaveToDisk;
   if (typeof parsed.settings.requestTimeoutMinutes === 'undefined') parsed.settings.requestTimeoutMinutes = defaultSettings.requestTimeoutMinutes;
+  if (typeof parsed.settings.disableLocalThinking === 'undefined') parsed.settings.disableLocalThinking = defaultSettings.disableLocalThinking;
   if (typeof parsed.settings.apiKeys === 'undefined') parsed.settings.apiKeys = defaultSettings.apiKeys;
   if (typeof parsed.settings.ai === 'undefined') parsed.settings.ai = defaultSettings.ai;
   if (typeof parsed.settings.hideWelcomeModal === 'undefined') parsed.settings.hideWelcomeModal = defaultSettings.hideWelcomeModal;
@@ -376,6 +379,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const anyAllowed = ai.enabled && (ai.planningChat || ai.drafting || ai.editing);
     setInferenceAllowed(anyAllowed);
   }, [state.settings.ai]);
+
+  // Sync runtime timeout and local thinking options
+  useEffect(() => {
+    const timeoutMinutes = state.settings.requestTimeoutMinutes ?? defaultSettings.requestTimeoutMinutes;
+    setInferenceOptions({
+      defaultTimeoutMs: Math.max(1, timeoutMinutes) * 60 * 1000,
+      disableLocalThinking: Boolean(state.settings.disableLocalThinking),
+    });
+  }, [state.settings.requestTimeoutMinutes, state.settings.disableLocalThinking]);
 
   // Sync theme class (.dark) and color-scheme on <html>
   useEffect(() => {

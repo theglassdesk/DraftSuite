@@ -6,6 +6,8 @@ export type Message = {
 };
 
 let inferenceAllowed = true;
+let defaultRequestTimeoutMs = 5 * 60 * 1000;
+let disableLocalThinking = false;
 
 export function setInferenceAllowed(allowed: boolean) {
   inferenceAllowed = allowed;
@@ -13,6 +15,18 @@ export function setInferenceAllowed(allowed: boolean) {
 
 export function isInferenceAllowed() {
   return inferenceAllowed;
+}
+
+export function setInferenceOptions(options: {
+  defaultTimeoutMs?: number;
+  disableLocalThinking?: boolean;
+}) {
+  if (typeof options.defaultTimeoutMs === 'number' && Number.isFinite(options.defaultTimeoutMs) && options.defaultTimeoutMs > 0) {
+    defaultRequestTimeoutMs = options.defaultTimeoutMs;
+  }
+  if (typeof options.disableLocalThinking === 'boolean') {
+    disableLocalThinking = options.disableLocalThinking;
+  }
 }
 
 export async function generateChatCompletion(
@@ -42,11 +56,12 @@ export async function generateChatCompletion(
     }
   }
 
-  if (timeoutMs && timeoutMs > 0) {
+  const effectiveTimeoutMs = (timeoutMs && timeoutMs > 0) ? timeoutMs : defaultRequestTimeoutMs;
+  if (effectiveTimeoutMs > 0) {
     timerId = setTimeout(() => {
       isTimedOut = true;
       controller.abort();
-    }, timeoutMs);
+    }, effectiveTimeoutMs);
   }
 
   try {
@@ -69,12 +84,12 @@ export async function generateChatCompletion(
         ...(provider && { provider }),
         ...(apiKey && { apiKey }),
         ...(localApiUrl ? { apiUrl: localApiUrl } : {}),
-        ...(onChunk ? { stream: true } : {})
+        ...(onChunk ? { stream: true } : {}),
+        ...(effectiveTimeoutMs > 0 ? { timeoutMs: effectiveTimeoutMs } : {}),
+        ...(provider === 'local' && disableLocalThinking ? { disableLocalThinking: true } : {})
       }),
       signal: controller.signal
     });
-
-    if (timerId) clearTimeout(timerId);
 
     if (!res.ok) {
       const errText = await res.text();
@@ -136,6 +151,8 @@ export async function generateChatCompletion(
       content = data.choices?.[0]?.message?.content || '';
     }
 
+    if (timerId) clearTimeout(timerId);
+
     if (!content || !content.trim()) {
       throw new Error(`The AI model (${model}) returned an empty response. This can happen if the provider filters the output, encounters an internal error, or runs out of tokens.`);
     }
@@ -160,10 +177,10 @@ export async function generateChatCompletion(
     let errorMessage = error.message || error.toString();
 
     if (isTimedOut) {
-      const timeoutMin = timeoutMs ? Math.round(timeoutMs / 60000) : 5;
+      const timeoutMin = effectiveTimeoutMs ? Math.round(effectiveTimeoutMs / 60000) : 5;
       errorMessage = `Request timed out after ${timeoutMin} minute(s).\n\n` +
-        `• Analyzing a full manuscript sends a very large context window that can take local or cloud LLM servers several minutes to process.\n` +
-        `• Solution: Try analyzing one chapter at a time, increase the Request Timeout Limit in Settings, or check if your LLM server is responding.`;
+        `• Analyzing a full manuscript or running a large local/reasoning model can take several minutes to process.\n` +
+        `• Solution: Increase the Request Timeout Limit in Settings, enable "Skip thinking/reasoning for local models" for faster local output, or analyze one chapter at a time.`;
     } else if (error.name === 'AbortError') {
       console.log("Chat completion request aborted by user.");
       errorMessage = "Request cancelled by user.";

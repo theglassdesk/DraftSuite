@@ -1,22 +1,132 @@
 import { GoogleGenAI } from "@google/genai";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
+import http from "node:http";
+import https from "node:https";
 import { NextRequest, NextResponse } from "next/server";
 
-export const maxDuration = 600; // 10 minutes max duration for local model inference and Next.js route handlers
+export const maxDuration = 1800; // Up to 30 minutes max duration for local model inference
 export const dynamic = 'force-dynamic';
 
 type SendSSE = (payload: Record<string, any>) => void;
 
-function createSSEResponse(producer: (send: SendSSE) => Promise<void>) {
+type LocalHttpResponse = {
+  statusCode: number;
+  headers: http.IncomingHttpHeaders;
+  stream: http.IncomingMessage;
+};
+
+/**
+ * Performs an HTTP/HTTPS POST request using Node's native http/https modules
+ * instead of undici-backed fetch(), avoiding undici's hardcoded 5-minute
+ * headersTimeout and bodyTimeout which prematurely abort slow local models.
+ */
+function postLocalJson(
+  endpoint: string,
+  headers: Record<string, string>,
+  payload: Record<string, any>,
+  signal: AbortSignal
+): Promise<LocalHttpResponse> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      const abortErr = new Error('Aborted');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+      return;
+    }
+
+    const url = new URL(endpoint);
+    const isHttps = url.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const bodyBuffer = Buffer.from(JSON.stringify(payload), 'utf-8');
+
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (!settled) {
+        settled = true;
+        fn();
+      }
+    };
+
+    let activeRes: http.IncomingMessage | null = null;
+    const req = transport.request(
+      {
+        protocol: url.protocol,
+        hostname: url.hostname,
+        port: url.port || (isHttps ? 443 : 80),
+        path: `${url.pathname}${url.search}`,
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Length': String(bodyBuffer.byteLength),
+        },
+        timeout: 0, // Governed solely by the AbortSignal timer
+      },
+      (res) => {
+        activeRes = res;
+        res.setTimeout(0);
+        res.on('close', () => {
+          signal.removeEventListener('abort', onAbort);
+        });
+        finish(() => {
+          resolve({
+            statusCode: res.statusCode ?? 500,
+            headers: res.headers,
+            stream: res,
+          });
+        });
+      }
+    );
+
+    req.setTimeout(0);
+
+    const onAbort = () => {
+      const abortErr = new Error('Aborted');
+      abortErr.name = 'AbortError';
+      req.destroy(abortErr);
+      if (activeRes && !activeRes.destroyed) {
+        activeRes.destroy(abortErr);
+      }
+      finish(() => reject(abortErr));
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    req.on('error', (err) => {
+      signal.removeEventListener('abort', onAbort);
+      finish(() => reject(err));
+    });
+
+    req.write(bodyBuffer);
+    req.end();
+  });
+}
+
+function readNodeStreamText(stream: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on('data', (chunk: Buffer | string) => {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf-8') : chunk);
+    });
+    stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
+    stream.on('error', reject);
+  });
+}
+
+function createSSEResponse(
+  producer: (send: SendSSE, sendComment: (comment: string) => void) => Promise<void>
+) {
   const encoder = new TextEncoder();
   const readable = new ReadableStream({
     async start(controller) {
       const send: SendSSE = (payload) => {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
       };
+      const sendComment = (comment: string) => {
+        controller.enqueue(encoder.encode(`: ${comment}\n\n`));
+      };
       try {
-        await producer(send);
+        await producer(send, sendComment);
         controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
       } catch (err: any) {
         const errMsg = err?.message || String(err);
@@ -86,7 +196,16 @@ async function streamOpenAICompatible(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { model, messages, temperature = 0.7, max_tokens, provider, stream = false } = body;
+    const {
+      model,
+      messages,
+      temperature = 0.7,
+      max_tokens,
+      provider,
+      stream = false,
+      timeoutMs: requestedTimeoutMs,
+      disableLocalThinking = false,
+    } = body;
     const headerKey = req.headers.get('x-api-key') || undefined;
     const clientKey = body.apiKey || headerKey;
 
@@ -102,137 +221,56 @@ export async function POST(req: NextRequest) {
         endpoint = `${cleanUrl}/v1/chat/completions`;
       }
 
-      // Configure a 10-minute timeout for local model inference (weights loading + generation)
-      const timeoutMs = 600000;
-      let isLocalTimedOut = false;
-      const timeoutController = new AbortController();
-      const timeoutTimer = setTimeout(() => {
-        isLocalTimedOut = true;
-        timeoutController.abort();
-      }, timeoutMs);
+      // Honor caller's configured timeout (clamped 30s..30m), defaulting to 10 minutes
+      const parsedTimeout = typeof requestedTimeoutMs === 'number' && Number.isFinite(requestedTimeoutMs)
+        ? requestedTimeoutMs
+        : 600000;
+      const timeoutMs = Math.max(30000, Math.min(1800000, parsedTimeout));
+      const timeoutMinutes = Math.max(1, Math.round(timeoutMs / 60000));
 
-      const abortHandler = () => timeoutController.abort();
-      if (req.signal) {
-        req.signal.addEventListener('abort', abortHandler);
-      }
+      const localHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(clientKey ? { 'Authorization': `Bearer ${clientKey}` } : {}),
+        ...(clientKey ? { 'x-api-key': clientKey } : {}),
+      };
 
-      try {
-        const localRes = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(clientKey ? { 'Authorization': `Bearer ${clientKey}` } : {}),
-            ...(clientKey ? { 'x-api-key': clientKey } : {})
-          },
-          body: JSON.stringify({
-            model: (model === 'local-model' || !model) ? undefined : model,
-            messages,
-            temperature,
-            ...(max_tokens ? { max_tokens } : {}),
-            stream: Boolean(stream)
-          }),
-          signal: timeoutController.signal
-        });
+      const buildLocalPayload = (includeReasoningNone: boolean): Record<string, any> => ({
+        model: (model === 'local-model' || !model) ? undefined : model,
+        messages,
+        temperature,
+        ...(max_tokens ? { max_tokens } : {}),
+        ...(includeReasoningNone ? { reasoning_effort: 'none' } : {}),
+        // Always stream internally from the local server so headers arrive as soon as
+        // prompt evaluation completes instead of buffering the entire generation.
+        stream: true,
+      });
 
-        if (!localRes.ok) {
-          const errText = await localRes.text();
-          let parsedErr = errText;
-          try {
-            const jsonErr = JSON.parse(errText);
-            if (jsonErr.error) {
-              parsedErr = typeof jsonErr.error === 'string' ? jsonErr.error : JSON.stringify(jsonErr.error);
-            }
-          } catch {}
-
-          if (localRes.status === 404 && parsedErr.toLowerCase().includes('not found')) {
-            throw new Error(`Model "${model}" was not found on your local AI server (${cleanUrl}). Verify that the model name matches what is loaded in Ollama or LM Studio, or re-scan models in Settings.`);
-          }
-
-          throw new Error(`Local model server error (${localRes.status}): ${parsedErr}`);
-        }
-
-        if (stream && localRes.body) {
-          const reader = localRes.body.getReader();
-          const decoder = new TextDecoder();
-          return createSSEResponse(async (send) => {
-            let buffer = '';
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-                for (const rawLine of lines) {
-                  const line = rawLine.trim();
-                  if (!line) continue;
-                  const payloadStr = line.startsWith('data:') ? line.slice(5).trim() : line;
-                  if (payloadStr === '[DONE]') return;
-                  try {
-                    const parsed = JSON.parse(payloadStr);
-                    const delta = parsed?.choices?.[0]?.delta?.content ?? parsed?.message?.content;
-                    if (delta) {
-                      send({ delta });
-                    }
-                  } catch {
-                    // ignore partial/non-JSON lines
-                  }
-                }
-              }
-            } finally {
-              reader.releaseLock();
-            }
-          });
-        }
-
-        const data = await localRes.json();
-
-        // Support standard OpenAI format choices[0].message.content
-        if (data.choices?.[0]?.message?.content) {
-          return NextResponse.json(data);
-        }
-
-        // Support Ollama native message format if returned
-        if (data.message?.content) {
-          return NextResponse.json({
-            choices: [
-              {
-                message: {
-                  role: data.message.role || 'assistant',
-                  content: data.message.content
-                }
-              }
-            ]
-          });
-        }
-
-        return NextResponse.json(data);
-      } catch (err: any) {
-        const errMsg = err.message || err.toString();
-        const errCode = err.code || err.cause?.code;
-        const cause = err.cause;
+      const formatLocalError = (err: any, isLocalTimedOut: boolean): Error => {
+        const errMsg = err?.message || String(err);
+        const errCode = err?.code || err?.cause?.code;
+        const cause = err?.cause;
         const causeDetail = cause ? (cause.message || cause.code || String(cause)) : '';
 
         console.error('[Local Inference Error Details]:', {
           url: cleanUrl,
           message: errMsg,
           code: errCode,
-          cause: cause,
+          cause,
         });
 
         if (errCode === 'ECONNREFUSED' || errMsg.includes('ECONNREFUSED')) {
-          throw new Error(`Could not connect to local AI server at ${cleanUrl}. Please make sure your local AI server (e.g. Ollama or LM Studio) is running and listening on this port.`);
+          return new Error(`Could not connect to local AI server at ${cleanUrl}. Please make sure your local AI server (e.g. Ollama or LM Studio) is running and listening on this port.`);
         }
 
         if (
           isLocalTimedOut ||
           errCode === 'ETIMEDOUT' ||
           errMsg.includes('ETIMEDOUT') ||
-          err.name === 'TimeoutError' ||
+          err?.name === 'TimeoutError' ||
           causeDetail.toLowerCase().includes('timeout') ||
           causeDetail.toLowerCase().includes('headers timeout')
         ) {
-          throw new Error(`Connection to local AI server at ${cleanUrl} timed out after 10 minutes (${causeDetail || 'Timeout'}). The model took too long to respond. This can happen if the model is large, running on CPU, or processing a very large context.`);
+          return new Error(`Connection to local AI server at ${cleanUrl} timed out after ${timeoutMinutes} minute(s) (${causeDetail || 'Timeout'}). The model took too long to respond. Try increasing Request Timeout Limit in Settings, enabling "Skip thinking/reasoning for local models", or using a smaller context.`);
         }
 
         if (
@@ -242,15 +280,231 @@ export async function POST(req: NextRequest) {
           causeDetail.toLowerCase().includes('socket closed') ||
           causeDetail.toLowerCase().includes('other side closed')
         ) {
-          throw new Error(`The local AI server at ${cleanUrl} closed the connection unexpectedly (ECONNRESET / Socket closed). This typically happens when Ollama or LM Studio crashes or runs out of system memory (OOM) during generation.`);
+          return new Error(`The local AI server at ${cleanUrl} closed the connection unexpectedly (ECONNRESET / Socket closed). This typically happens when Ollama or LM Studio crashes or runs out of system memory (OOM) during generation.`);
         }
 
-        if (errMsg === 'fetch failed') {
-          const detail = causeDetail ? `: ${causeDetail}` : '';
-          throw new Error(`Failed to communicate with local AI server at ${cleanUrl} (fetch failed${detail}). Check that your Ollama/LM Studio process is still running and not blocked.`);
+        if (err?.name === 'AbortError') {
+          return new Error('Request cancelled.');
         }
 
-        throw new Error(`Local AI server error at ${cleanUrl}: ${errMsg}${causeDetail ? ` (${causeDetail})` : ''}`);
+        return new Error(`Local AI server error at ${cleanUrl}: ${errMsg}${causeDetail ? ` (${causeDetail})` : ''}`);
+      };
+
+      const openLocalStream = async (signal: AbortSignal): Promise<LocalHttpResponse> => {
+        const tryDisableThinking = Boolean(disableLocalThinking);
+        let res = await postLocalJson(endpoint, localHeaders, buildLocalPayload(tryDisableThinking), signal);
+
+        // If a strict local server rejects reasoning_effort with HTTP 400, retry once without it
+        if (res.statusCode === 400 && tryDisableThinking) {
+          const errText = await readNodeStreamText(res.stream);
+          const lower = errText.toLowerCase();
+          if (
+            lower.includes('reasoning_effort') ||
+            lower.includes('unknown') ||
+            lower.includes('unsupported') ||
+            lower.includes('invalid') ||
+            lower.includes('extra_forbidden')
+          ) {
+            console.warn('[Local Inference] Server rejected reasoning_effort; retrying without it.');
+            res = await postLocalJson(endpoint, localHeaders, buildLocalPayload(false), signal);
+          } else {
+            let parsedErr = errText;
+            try {
+              const jsonErr = JSON.parse(errText);
+              if (jsonErr.error) {
+                parsedErr = typeof jsonErr.error === 'string' ? jsonErr.error : JSON.stringify(jsonErr.error);
+              }
+            } catch {}
+            throw new Error(`Local model server error (400): ${parsedErr}`);
+          }
+        }
+
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          const errText = await readNodeStreamText(res.stream);
+          let parsedErr = errText;
+          try {
+            const jsonErr = JSON.parse(errText);
+            if (jsonErr.error) {
+              parsedErr = typeof jsonErr.error === 'string' ? jsonErr.error : JSON.stringify(jsonErr.error);
+            }
+          } catch {}
+
+          if (res.statusCode === 404 && parsedErr.toLowerCase().includes('not found')) {
+            throw new Error(`Model "${model}" was not found on your local AI server (${cleanUrl}). Verify that the model name matches what is loaded in Ollama or LM Studio, or re-scan models in Settings.`);
+          }
+
+          throw new Error(`Local model server error (${res.statusCode}): ${parsedErr}`);
+        }
+
+        return res;
+      };
+
+      const consumeLocalStream = async (
+        localRes: LocalHttpResponse,
+        onDelta: (text: string) => void,
+        onThinking?: () => void
+      ): Promise<{ content: string; reasoning: string }> => {
+        const contentType = String(localRes.headers['content-type'] || '').toLowerCase();
+
+        // Fallback if a local server ignores stream:true and responds with plain JSON
+        if (contentType.includes('application/json')) {
+          const rawJson = await readNodeStreamText(localRes.stream);
+          const data = JSON.parse(rawJson);
+          const msg = data?.choices?.[0]?.message || data?.message;
+          const content = msg?.content || '';
+          const reasoning = msg?.reasoning || msg?.thinking || msg?.reasoning_content || '';
+          if (content) onDelta(content);
+          return { content, reasoning };
+        }
+
+        let content = '';
+        let reasoning = '';
+        let buffer = '';
+        const decoder = new TextDecoder();
+
+        const processLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line || line.startsWith(':')) return;
+          const payloadStr = line.startsWith('data:') ? line.slice(5).trim() : line;
+          if (!payloadStr || payloadStr === '[DONE]') return;
+          try {
+            const parsed = JSON.parse(payloadStr);
+            const deltaObj = parsed?.choices?.[0]?.delta;
+            const textDelta = deltaObj?.content ?? parsed?.message?.content;
+            const thinkingDelta =
+              deltaObj?.reasoning ??
+              deltaObj?.thinking ??
+              deltaObj?.reasoning_content ??
+              parsed?.message?.thinking ??
+              parsed?.message?.reasoning;
+
+            if (textDelta) {
+              content += textDelta;
+              onDelta(textDelta);
+            } else if (thinkingDelta) {
+              reasoning += thinkingDelta;
+              onThinking?.();
+            }
+          } catch {
+            // ignore partial/non-JSON lines
+          }
+        };
+
+        for await (const chunk of localRes.stream) {
+          buffer += decoder.decode(typeof chunk === 'string' ? Buffer.from(chunk, 'utf-8') : chunk, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const rawLine of lines) {
+            processLine(rawLine);
+          }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          processLine(buffer);
+        }
+
+        return { content, reasoning };
+      };
+
+      // Streaming mode: open the SSE response immediately and send periodic keepalives
+      // so long prefill/thinking periods on local models never trip intermediate timeouts.
+      if (stream) {
+        return createSSEResponse(async (send, sendComment) => {
+          let isLocalTimedOut = false;
+          const timeoutController = new AbortController();
+          const timeoutTimer = setTimeout(() => {
+            isLocalTimedOut = true;
+            timeoutController.abort();
+          }, timeoutMs);
+
+          const abortHandler = () => timeoutController.abort();
+          if (req.signal) {
+            if (req.signal.aborted) {
+              timeoutController.abort();
+            } else {
+              req.signal.addEventListener('abort', abortHandler);
+            }
+          }
+
+          const keepaliveTimer = setInterval(() => {
+            try {
+              sendComment('keepalive');
+            } catch {}
+          }, 15000);
+
+          try {
+            const localRes = await openLocalStream(timeoutController.signal);
+            const { content, reasoning } = await consumeLocalStream(
+              localRes,
+              (delta) => send({ delta }),
+              () => send({ thinking: true })
+            );
+
+            // If a reasoning model emitted only thinking tokens and no content, surface a clear error
+            if (!content.trim() && reasoning.trim()) {
+              throw new Error(`Model '${model}' spent its response in thinking/reasoning mode and returned no final content. Try enabling "Skip thinking/reasoning for local models" in Settings or increasing max tokens.`);
+            }
+          } catch (err: any) {
+            // Re-throw formatted errors without double-wrapping already-formatted HTTP errors
+            if (
+              err?.message?.startsWith('Model "') ||
+              err?.message?.startsWith('Model \'') ||
+              err?.message?.startsWith('Local model server error')
+            ) {
+              throw err;
+            }
+            throw formatLocalError(err, isLocalTimedOut);
+          } finally {
+            clearInterval(keepaliveTimer);
+            clearTimeout(timeoutTimer);
+            if (req.signal) {
+              req.signal.removeEventListener('abort', abortHandler);
+            }
+          }
+        });
+      }
+
+      // Non-streaming caller: still stream internally from Ollama/LM Studio to avoid
+      // headersTimeout during long generations, then return standard OpenAI JSON.
+      let isLocalTimedOut = false;
+      const timeoutController = new AbortController();
+      const timeoutTimer = setTimeout(() => {
+        isLocalTimedOut = true;
+        timeoutController.abort();
+      }, timeoutMs);
+
+      const abortHandler = () => timeoutController.abort();
+      if (req.signal) {
+        if (req.signal.aborted) {
+          timeoutController.abort();
+        } else {
+          req.signal.addEventListener('abort', abortHandler);
+        }
+      }
+
+      try {
+        const localRes = await openLocalStream(timeoutController.signal);
+        const { content, reasoning } = await consumeLocalStream(localRes, () => {});
+        const finalContent = content.trim() ? content : reasoning;
+
+        return NextResponse.json({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: finalContent,
+              },
+            },
+          ],
+        });
+      } catch (err: any) {
+        if (
+          err?.message?.startsWith('Model "') ||
+          err?.message?.startsWith('Local model server error')
+        ) {
+          throw err;
+        }
+        throw formatLocalError(err, isLocalTimedOut);
       } finally {
         clearTimeout(timeoutTimer);
         if (req.signal) {
