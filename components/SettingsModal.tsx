@@ -957,22 +957,27 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             state.settings.chatProvider === 'local' ||
             state.settings.editingProvider === 'local'
           ) && (
-            <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg flex items-start justify-between gap-3">
-              <div className="space-y-0.5">
-                <label htmlFor="disable-local-thinking" className="block text-xs font-semibold text-slate-700 cursor-pointer">
-                  Skip Thinking / Reasoning for Local Models
-                </label>
-                <p className="text-[11px] text-gray-500">
-                  Optional speed boost for reasoning models (e.g. Gemma 4, Qwen 3, DeepSeek-R1, Magistral). Sends <code className="font-mono text-[10px] bg-slate-100 px-1 rounded">reasoning_effort: &quot;none&quot;</code> so the model skips hidden chain-of-thought and responds faster. Non-thinking models (like standard Mistral or Llama) are unaffected.
-                </p>
+            <div className="space-y-2">
+              <div className="p-3 bg-slate-50/70 border border-slate-200 rounded-lg flex items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <label htmlFor="disable-local-thinking" className="block text-xs font-semibold text-slate-700 cursor-pointer">
+                    Skip Thinking / Reasoning for Local Models
+                  </label>
+                  <p className="text-[11px] text-gray-500">
+                    Optional speed boost for reasoning models (e.g. Gemma 4, Qwen 3, DeepSeek-R1, Magistral). Sends <code className="font-mono text-[10px] bg-slate-100 px-1 rounded">reasoning_effort: &quot;none&quot;</code> so the model skips hidden chain-of-thought and responds faster. Non-thinking models (like standard Mistral or Llama) are unaffected.
+                  </p>
+                </div>
+                <input
+                  id="disable-local-thinking"
+                  type="checkbox"
+                  checked={Boolean(state.settings.disableLocalThinking)}
+                  onChange={(e) => updateSettings({ disableLocalThinking: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                />
               </div>
-              <input
-                id="disable-local-thinking"
-                type="checkbox"
-                checked={Boolean(state.settings.disableLocalThinking)}
-                onChange={(e) => updateSettings({ disableLocalThinking: e.target.checked })}
-                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
-              />
+              <p className="text-[11px] text-gray-500 px-1">
+                Tip for Voice Profiles on Ollama/LM Studio: set your local server&apos;s context length (<code className="font-mono text-[10px] bg-slate-100 px-1 rounded">num_ctx</code>) to at least <strong>16,384–32,768</strong> so long story bibles don&apos;t crowd out your Voice Profile.
+              </p>
             </div>
           )}
 

@@ -449,6 +449,121 @@ function buildActivePovVoiceBlock(povName?: string, characters?: any[], previous
   return block;
 }
 
+/**
+ * Trims long prior-chapter prose to the trailing N words for local models so
+ * Ollama's context window (num_ctx) does not silently truncate the Voice Profile.
+ */
+function trimTrailingWords(text: string, maxWords: number): { excerpt: string; wasTrimmed: boolean } {
+  const trimmed = text.trim();
+  const words = trimmed.split(/\s+/);
+  if (words.length <= maxWords) {
+    return { excerpt: trimmed, wasTrimmed: false };
+  }
+  return {
+    excerpt: `[...earlier portion omitted to preserve local context window; final ${maxWords} words for continuity handoff...]\n\n${words.slice(-maxWords).join(' ')}`,
+    wasTrimmed: true,
+  };
+}
+
+/**
+ * For local models, injects a few-shot user -> assistant calibration turn containing
+ * sampleProse so the model treats the author's voice sample as its own prior output.
+ */
+function buildVoicePrimedMessages(
+  systemPrompt: string,
+  userPrompt: string,
+  sampleProse?: string,
+  provider?: string
+): Message[] {
+  if (provider === 'local' && sampleProse && sampleProse.trim() !== '') {
+    return [
+      { role: 'system', content: systemPrompt },
+      {
+        role: 'user',
+        content: 'Write a short calibration passage demonstrating the exact author voice, sentence rhythm, vocabulary, dialogue cadence, and interiority defined in your instructions. Output prose only.'
+      },
+      {
+        role: 'assistant',
+        content: sampleProse.trim()
+      },
+      { role: 'user', content: userPrompt }
+    ];
+  }
+  return [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userPrompt }
+  ];
+}
+
+/**
+ * Recency-anchored closing instruction for local models so voice rules and
+ * anti-slop constraints sit at the very end of the prompt right before generation.
+ */
+function buildLocalFinalVoiceLock(
+  sampleProse?: string,
+  guardrails?: WritingGuardrails
+): string {
+  const hasSample = Boolean(sampleProse && sampleProse.trim());
+  const hasAntiSlop = Boolean(guardrails?.antiSlop && guardrails.antiSlop.trim());
+  const hasCraft = Boolean(guardrails?.craft && guardrails.craft.trim());
+
+  if (!hasSample && !hasAntiSlop && !hasCraft) return '';
+
+  const lines: string[] = ['\n\n--- FINAL VOICE LOCK (MANDATORY) ---'];
+  if (hasSample) {
+    lines.push('- Mirror the EXACT sentence rhythm, paragraph cadence, diction, emotional register, and interiority of your calibration passage above. Do NOT revert to generic AI fiction prose.');
+  }
+  if (hasAntiSlop) {
+    lines.push(`- STRICTLY AVOID these banned words/clichés: ${guardrails!.antiSlop!.trim()}`);
+  }
+  lines.push('- Begin the prose immediately with zero preamble, meta-commentary, or out-of-character notes.');
+  return lines.join('\n');
+}
+
+/**
+ * Splits a numbered or bulleted approvedBeats list into individual beats so local
+ * models can draft long chapters cleanly in two sequential parts (~1,300–1,800 words each).
+ */
+function parseBeatList(approvedBeats?: string): string[] {
+  if (!approvedBeats || !approvedBeats.trim()) return [];
+
+  const lines = approvedBeats.replace(/\r\n/g, '\n').split('\n');
+  const beatStartRegex = /^\s*(?:\*\*)?(?:beat\s*\d+[:.)\-]?|\d+[.)]|[-*•])\s*(?:\*\*)?\s*/i;
+  const beats: string[] = [];
+  let current = '';
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    // Skip header lines like "BEATS I INTEND TO COVER:" or "CONFIRM: ..."
+    if (/^(?:beats\s+i\s+intend|confirm\s*:)/i.test(line)) continue;
+
+    if (beatStartRegex.test(line)) {
+      if (current) beats.push(current.trim());
+      current = line;
+    } else if (current) {
+      current += ' ' + line;
+    } else {
+      current = line;
+    }
+  }
+  if (current) beats.push(current.trim());
+
+  // Fallback: if no list markers were found, try splitting on blank-line paragraphs
+  if (beats.length <= 1) {
+    const paragraphs = approvedBeats
+      .replace(/\r\n/g, '\n')
+      .split(/\n\s*\n+/)
+      .map(p => p.trim())
+      .filter(Boolean);
+    if (paragraphs.length > beats.length) {
+      return paragraphs;
+    }
+  }
+
+  return beats;
+}
+
 export async function generateSynopsis(
   apiUrl: string,
   model: string,
@@ -713,7 +828,12 @@ export async function generateChapterBeats(
     if (previousChapterData.title) userPrompt += `Chapter ${chapterNumber - 1}: ${previousChapterData.title}\n`;
     if (previousChapterData.summary) userPrompt += `Summary: ${previousChapterData.summary}\n`;
     if (previousChapterData.content) {
-      userPrompt += `Content:\n${previousChapterData.content}\n`;
+      if (provider === 'local') {
+        const { excerpt } = trimTrailingWords(previousChapterData.content, 700);
+        userPrompt += `Ending Excerpt:\n${excerpt}\n`;
+      } else {
+        userPrompt += `Content:\n${previousChapterData.content}\n`;
+      }
     }
     userPrompt += `\n`;
   }
@@ -787,15 +907,21 @@ export async function generateChapter(
   const chapterDef = outline.find(c => c.chapterNumber === chapterNumber);
   if (!chapterDef) throw new Error("Chapter not found in outline");
 
-  let userPrompt = '';
-  
+  const isLocal = provider === 'local';
+  const hasBeats = Boolean(approvedBeats && approvedBeats.trim() !== '');
+  const parsedBeats = hasBeats ? parseBeatList(approvedBeats) : [];
+  const shouldUseTwoPartLocalDraft = isLocal && (!existingContent || !existingContent.trim()) && parsedBeats.length >= 4;
+
+  // Build shared static context prefix (used in single-pass or both halves of local 2-part drafting)
+  let sharedContext = '';
+
   const seriesString = buildSeriesContextString(seriesContext);
   if (seriesString) {
-    userPrompt += `${seriesString}\n\n`;
+    sharedContext += `${seriesString}\n\n`;
   }
 
   if (storySoFar && storySoFar.trim() !== '') {
-    userPrompt += `--- THE STORY SO FAR (ESTABLISHED FACTS) ---\n${storySoFar}\nCRITICAL INSTRUCTION: Do NOT re-introduce these facts, characters, or physical traits as if they are new. The reader already knows these facts.\n\n`;
+    sharedContext += `--- THE STORY SO FAR (ESTABLISHED FACTS) ---\n${storySoFar}\nCRITICAL INSTRUCTION: Do NOT re-introduce these facts, characters, or physical traits as if they are new. The reader already knows these facts.\n\n`;
   }
 
   let povInstruction = '';
@@ -808,24 +934,30 @@ export async function generateChapter(
   }
 
   if (povInstruction) {
-    userPrompt += `--- NARRATIVE PERSPECTIVE ---${povInstruction}`;
+    sharedContext += `--- NARRATIVE PERSPECTIVE ---${povInstruction}`;
   }
 
   const prevChapterDef = outline.find(c => c.chapterNumber === chapterNumber - 1);
-  userPrompt += buildActivePovVoiceBlock(chapterDef.pov, characters, prevChapterDef?.pov);
+  sharedContext += buildActivePovVoiceBlock(chapterDef.pov, characters, prevChapterDef?.pov);
 
   if (characters && characters.length > 0) {
-    userPrompt += `\n--- CHARACTER PROFILES ---\n${JSON.stringify(characters, null, 2)}\n\n`;
+    sharedContext += `\n--- CHARACTER PROFILES ---\n${JSON.stringify(characters, null, 2)}\n\n`;
   }
 
+  let previousChapterSection = '';
   if (previousChapterData) {
-    userPrompt += `--- PREVIOUS CHAPTER CONTEXT (For reference to avoid repetition) ---\n`;
-    if (previousChapterData.title) userPrompt += `Chapter ${chapterNumber - 1}: ${previousChapterData.title}\n`;
-    if (previousChapterData.summary) userPrompt += `Summary: ${previousChapterData.summary}\n`;
+    previousChapterSection += `--- PREVIOUS CHAPTER CONTEXT (For reference to avoid repetition) ---\n`;
+    if (previousChapterData.title) previousChapterSection += `Chapter ${chapterNumber - 1}: ${previousChapterData.title}\n`;
+    if (previousChapterData.summary) previousChapterSection += `Summary: ${previousChapterData.summary}\n`;
     if (previousChapterData.content) {
-      userPrompt += `Content:\n${previousChapterData.content}\n`;
+      if (isLocal) {
+        const { excerpt } = trimTrailingWords(previousChapterData.content, 700);
+        previousChapterSection += `Ending Excerpt:\n${excerpt}\n`;
+      } else {
+        previousChapterSection += `Content:\n${previousChapterData.content}\n`;
+      }
     }
-    userPrompt += `\n`;
+    previousChapterSection += `\n`;
   }
 
   // Forward Boundary (lookahead up to 3 chapters)
@@ -837,35 +969,121 @@ export async function generateChapter(
     }
   }
 
+  let forwardAndRulesSection = '';
   if (nextChapters.length > 0 || (reservedLocations && reservedLocations.trim() !== '')) {
-    userPrompt += `--- FORWARD BOUNDARY (DO NOT WRITE ANY OF THIS) ---\n`;
-    userPrompt += `The following chapters have NOT happened yet. Do not write, foreshadow-as-action, or partially stage any of these events. If your draft is trending toward any of them, stop the chapter short instead.\n\n`;
+    forwardAndRulesSection += `--- FORWARD BOUNDARY (DO NOT WRITE ANY OF THIS) ---\n`;
+    forwardAndRulesSection += `The following chapters have NOT happened yet. Do not write, foreshadow-as-action, or partially stage any of these events. If your draft is trending toward any of them, stop the chapter short instead.\n\n`;
     
     nextChapters.forEach(ch => {
-      userPrompt += `Chapter ${ch.chapterNumber}: "${ch.title}" — ${ch.summary}\n`;
+      forwardAndRulesSection += `Chapter ${ch.chapterNumber}: "${ch.title}" — ${ch.summary}\n`;
     });
     
     if (reservedLocations && reservedLocations.trim() !== '') {
-      userPrompt += `\nSPECIFIC LOCATIONS/OBJECTS RESERVED FOR LATER (do not have characters reach or interact with these yet): ${reservedLocations}\n`;
+      forwardAndRulesSection += `\nSPECIFIC LOCATIONS/OBJECTS RESERVED FOR LATER (do not have characters reach or interact with these yet): ${reservedLocations}\n`;
     }
-    userPrompt += `\n`;
+    forwardAndRulesSection += `\n`;
   }
 
-  userPrompt += buildGuardrailsBlock(guardrails, 'You MUST strictly adhere to the following rules while writing this chapter:');
+  forwardAndRulesSection += buildGuardrailsBlock(guardrails, 'You MUST strictly adhere to the following rules while writing this chapter:');
 
   if (sampleProse && sampleProse.trim() !== '') {
-    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nYou MUST write this chapter to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
+    forwardAndRulesSection += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nYou MUST write this chapter to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
   }
 
+  const localVoiceLock = isLocal ? buildLocalFinalVoiceLock(sampleProse, guardrails) : '';
+  const chapterTemperature = isLocal ? 0.7 : 0.85;
+
+  // Automatic 2-part beat drafting for local models so 7B–27B models sustain 2,500–3,500+ words
+  // without summarizing beats or losing voice fidelity.
+  if (shouldUseTwoPartLocalDraft) {
+    const splitIdx = Math.ceil(parsedBeats.length / 2);
+    const part1Beats = parsedBeats.slice(0, splitIdx);
+    const part2Beats = parsedBeats.slice(splitIdx);
+
+    const part1Prompt =
+      `${sharedContext}${previousChapterSection}${forwardAndRulesSection}` +
+      `--- LENGTH & SCENE PACING (PART 1 OF 2) ---\n` +
+      `You are writing PART 1 (the first half) of Chapter ${chapterNumber}: "${chapterDef.title}".\n` +
+      `Target length for Part 1 alone: 1,400–1,800 words (roughly 350–500 words per beat).\n` +
+      `Dramatize EVERY beat below as a full, unhurried scene using back-and-forth dialogue, physical action beats, sensory grounding, secondary-character reactions, and deep POV interiority.\n` +
+      `Do NOT summarize beats in a few sentences. Do NOT rush to wrap up the chapter—Part 2 will immediately continue from where you stop.\n\n` +
+      `--- APPROVED BEATS FOR PART 1 (WRITE ONLY THESE BEATS NOW) ---\n` +
+      `${part1Beats.join('\n')}\n\n` +
+      `--- UPCOMING BEATS FOR PART 2 (DO NOT WRITE YET — STOP BEFORE THESE) ---\n` +
+      `${part2Beats.join('\n')}\n\n` +
+      `Write Part 1 of Chapter ${chapterNumber}: "${chapterDef.title}".\n` +
+      `Overall Novel Synopsis: ${synopsis}\n` +
+      `Stop cleanly right after completing the final beat of Part 1, without writing a closing summary or jumping into Part 2.${localVoiceLock}`;
+
+    const part1Messages = buildVoicePrimedMessages(systemPrompt, part1Prompt, sampleProse, provider);
+    const part1Raw = await generateChatCompletion(
+      apiUrl,
+      model,
+      part1Messages,
+      chapterTemperature,
+      undefined,
+      provider,
+      signal,
+      timeoutMs,
+      apiKey,
+      onChunk
+    );
+
+    const part1Trimmed = part1Raw.trim();
+    const { excerpt: part1Tail } = trimTrailingWords(part1Trimmed, 800);
+
+    const part2Prompt =
+      `${sharedContext}${forwardAndRulesSection}` +
+      `--- CHAPTER ${chapterNumber} SO FAR (PART 1 ENDING — CONTINUE SEAMLESSLY FROM THIS EXACT MOMENT) ---\n` +
+      `${part1Tail}\n\n` +
+      `--- LENGTH & SCENE PACING (PART 2 OF 2 — COMPLETE THE CHAPTER) ---\n` +
+      `You are continuing Chapter ${chapterNumber}: "${chapterDef.title}" immediately from the final sentence above.\n` +
+      `Target length for Part 2 alone: 1,400–1,800 words (roughly 350–500 words per beat).\n` +
+      `Dramatize EVERY remaining beat below in full scene with back-and-forth dialogue, physical action beats, sensory grounding, and deep POV interiority. Do NOT summarize beats.\n\n` +
+      `--- REMAINING APPROVED BEATS FOR PART 2 (COVER ALL OF THESE) ---\n` +
+      `${part2Beats.join('\n')}\n\n` +
+      `CONTINUATION RULES:\n` +
+      `- Pick up seamlessly right after the last sentence of Part 1 with ZERO recap, ZERO repeated chapter title/heading, and ZERO meta-commentary.\n` +
+      `- Do NOT re-write any events from Part 1, and do NOT cross into the Forward Boundary chapters.\n` +
+      `- Bring Chapter ${chapterNumber} to a grounded, resonant close after completing the final beat.${localVoiceLock}`;
+
+    const part2Messages = buildVoicePrimedMessages(systemPrompt, part2Prompt, sampleProse, provider);
+    const part2Raw = await generateChatCompletion(
+      apiUrl,
+      model,
+      part2Messages,
+      chapterTemperature,
+      undefined,
+      provider,
+      signal,
+      timeoutMs,
+      apiKey,
+      onChunk
+        ? (delta, part2Full) => onChunk(delta, `${part1Trimmed}\n\n${part2Full}`)
+        : undefined
+    );
+
+    return `${part1Trimmed}\n\n${part2Raw.trim()}`;
+  }
+
+  let userPrompt = `${sharedContext}${previousChapterSection}${forwardAndRulesSection}`;
+
   // Length Policy
-  userPrompt += `--- LENGTH POLICY ---\n` +
-    `Target length: 2500–3500 words. If you reach the end of this chapter's outlined events before hitting the target, DO NOT invent new plot beats or advance toward future chapters to fill space. Expand instead through:\n\n` +
-    `interiority (the POV character's unresolved thoughts, physical sensations,\n` +
-    `memories triggered by the scene)\n\n` +
-    `sensory grounding (the specific texture of this location, this weather, this hour)\n` +
-    `secondary-character presence and reaction\n` +
-    `dialogue subtext and things characters almost say but don't\n\n` +
-    `Running short is an acceptable outcome. Advancing the plot to compensate is not.\n\n`;
+  if (isLocal) {
+    userPrompt += `--- LENGTH & SCENE PACING POLICY ---\n` +
+      `Target length: 2,500–3,500 words.\n` +
+      `PACING REQUIREMENT: Dramatize EVERY scene beat in full (~400–600 words per beat) using full back-and-forth dialogue, physical action beats, sensory grounding (specific texture of this location, weather, hour), secondary-character reactions, and deep POV interiority.\n` +
+      `Do NOT summarize beats in a single paragraph or rush to finish early. Never invent future-chapter plot events—expand the current chapter's moments deeply instead.\n\n`;
+  } else {
+    userPrompt += `--- LENGTH POLICY ---\n` +
+      `Target length: 2500–3500 words. If you reach the end of this chapter's outlined events before hitting the target, DO NOT invent new plot beats or advance toward future chapters to fill space. Expand instead through:\n\n` +
+      `interiority (the POV character's unresolved thoughts, physical sensations,\n` +
+      `memories triggered by the scene)\n\n` +
+      `sensory grounding (the specific texture of this location, this weather, this hour)\n` +
+      `secondary-character presence and reaction\n` +
+      `dialogue subtext and things characters almost say but don't\n\n` +
+      `Running short is an acceptable outcome. Advancing the plot to compensate is not.\n\n`;
+  }
 
   // Content Discipline
   userPrompt += `--- CONTENT DISCIPLINE ---\n` +
@@ -873,11 +1091,9 @@ export async function generateChapter(
     `Do not introduce new plot devices, discoveries, injuries, or escalations that aren't implied by the summary or established worldbuilding rules. ` +
     `If you're unsure whether something is invention or a reasonable extrapolation, default to leaving it out.\n\n`;
 
-  if (approvedBeats && approvedBeats.trim() !== '') {
+  if (hasBeats && approvedBeats) {
     userPrompt += `--- APPROVED BEATS TO COVER ---\nYou MUST write the chapter prose by strictly following this sequential plan (approved by the editor):\n\n${approvedBeats}\n\nCRITICAL DIRECTION: Do NOT invent new plot beats, discoveries, injuries, or escalations. Only expand on the beats listed above.\n\n`;
   }
-
-  const hasBeats = approvedBeats && approvedBeats.trim() !== '';
 
   const beatCheckInstruction = hasBeats ? '' : `\n\nBefore beginning the chapter prose, you MUST output a pre-draft beat check in this exact format:\n\n` +
     `BEATS I INTEND TO COVER (in order):\n` +
@@ -888,20 +1104,23 @@ export async function generateChapter(
     `Begin outputting the beat check immediately, then start the chapter content directly below it. Do not include any out-of-character AI pleasantries.`;
 
   if (existingContent && existingContent.trim() !== '') {
-    userPrompt += `Please rewrite the following chapter based on the rules, length policy, and content discipline above and the summary below.${beatCheckInstruction}\n\nWrite Chapter ${chapterNumber}: "${chapterDef.title}".\n\nChapter Summary: ${chapterDef.summary}\n\nOverall Novel Synopsis: ${synopsis}\n\n--- EXISTING CHAPTER DRAFT TO REWRITE ---\n${existingContent}`;
+    userPrompt += `Please rewrite the following chapter based on the rules, length policy, and content discipline above and the summary below.${beatCheckInstruction}\n\nWrite Chapter ${chapterNumber}: "${chapterDef.title}".\n\nChapter Summary: ${chapterDef.summary}\n\nOverall Novel Synopsis: ${synopsis}\n\n--- EXISTING CHAPTER DRAFT TO REWRITE ---\n${existingContent}${localVoiceLock}`;
   } else {
     userPrompt += `Write Chapter ${chapterNumber}: "${chapterDef.title}".\n\nChapter Summary: ${chapterDef.summary}\n\nOverall Novel Synopsis: ${synopsis}.${beatCheckInstruction}`;
     if (hasBeats) {
-      userPrompt += `\n\nEnsure the chapter is well-written, engaging, and flows naturally. Do not include any out-of-character AI pleasantries. Begin the text immediately.`;
+      if (localVoiceLock) {
+        userPrompt += localVoiceLock;
+      } else {
+        userPrompt += `\n\nEnsure the chapter is well-written, engaging, and flows naturally. Do not include any out-of-character AI pleasantries. Begin the text immediately.`;
+      }
+    } else if (localVoiceLock) {
+      userPrompt += localVoiceLock;
     }
   }
 
-  const messages: Message[] = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt }
-  ];
+  const messages = buildVoicePrimedMessages(systemPrompt, userPrompt, sampleProse, provider);
 
-  return generateChatCompletion(apiUrl, model, messages, 0.85, undefined, provider, signal, timeoutMs, apiKey, onChunk);
+  return generateChatCompletion(apiUrl, model, messages, chapterTemperature, undefined, provider, signal, timeoutMs, apiKey, onChunk);
 }
 
 export async function generateInlineEdit(
@@ -945,7 +1164,8 @@ export async function generateInlineEdit(
 
   if (previousChapters && previousChapters.length > 0) {
     userPrompt += `--- PREVIOUS CHAPTERS CONTEXT ---\n`;
-    const includeFullText = previousChapters.length <= 5;
+    // For local models, use summaries only so previous chapters don't push the Voice Profile out of context
+    const includeFullText = provider !== 'local' && previousChapters.length <= 5;
     if (includeFullText) {
       userPrompt += `Note: Including full text for all ${previousChapters.length} previous chapters.\n\n`;
     } else {
@@ -968,12 +1188,14 @@ export async function generateInlineEdit(
   userPrompt += `Here is the user's instruction for this edit:\n<instruction>\n${instruction}\n</instruction>\n\n`;
   userPrompt += `As an expert editor, please rewrite the highlighted text according to the instruction, ensuring it flows naturally back into the surrounding chapter text. Return ONLY the revised text that should replace the <selection>. Do not include any pleasantries, markdown blocks, or surrounding context—just the raw replacement string.`;
 
-  const messages: Message[] = [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt }
-  ];
+  if (provider === 'local') {
+    userPrompt += buildLocalFinalVoiceLock(sampleProse, guardrails);
+  }
 
-  return generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
+  const messages = buildVoicePrimedMessages(systemPrompt, userPrompt, sampleProse, provider);
+  const inlineEditTemperature = provider === 'local' ? 0.6 : 0.7;
+
+  return generateChatCompletion(apiUrl, model, messages, inlineEditTemperature, undefined, provider, undefined, undefined, apiKey);
 }
 
 export async function generateStorySoFarUpdate(
