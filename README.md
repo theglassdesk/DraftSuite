@@ -14,6 +14,12 @@ Manage multi-book series, character bibles, chapter outlines, full manuscripts, 
 
 ---
 
+## What's New in v0.2.2
+
+* **Redesigned Foundation Tab**: Rebuilt the Foundation workspace with dedicated stepper sub-tabs and side-by-side layouts for faster story-bible planning, character development, and outlining.
+
+---
+
 ## What's New in v0.2.1
 
 * **Local Model Reliability & Reasoning Support**: Eliminated the 5-minute `Headers Timeout Error` on local models (Ollama, LM Studio, vLLM) by streaming internally over native HTTP with SSE keepalives, added reasoning/thinking heartbeats, wired configurable request timeouts up to **30 minutes** end-to-end, and added an optional **Skip Thinking / Reasoning for Local Models** toggle for faster generation with models like Gemma 4, Qwen 3, and DeepSeek-R1.
