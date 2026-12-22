@@ -10,6 +10,7 @@ import { Loader2, Play, Check, ChevronRight, ChevronDown, FileText, Users, ListT
 import { EditingTab } from './EditingTab';
 import { NonAIEditingTab } from './NonAIEditingTab';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
+import { FoundationTab } from './FoundationTab';
  
 export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?: boolean } = {}) {
   const { state, getCurrentProject, updateProject } = useStore();
@@ -19,11 +20,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   const [activeTab, setActiveTabState] = useState<'foundation' | 'drafting' | 'editing'>(project?.lastActiveTab || 'foundation');
   const [selectedChapter, setSelectedChapterState] = useState<number | null>(project?.lastSelectedChapter || null);
   const [error, setError] = useState<string | null>(null);
-  const [expandedChars, setExpandedChars] = useState<Record<string, boolean>>({});
-  const [isSettingsExpanded, setIsSettingsExpanded] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [voiceImportNotice, setVoiceImportNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const voiceProfileInputRef = useRef<HTMLInputElement>(null);
  
   // Inline editing state
   const [selectionRange, setSelectionRange] = useState<{ start: number; end: number; text: string } | null>(null);
@@ -80,13 +78,6 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
       return () => clearTimeout(timer);
     }
   }, [activeTab, project?.outline, selectedChapter, setSelectedChapter]);
-
-  const toggleCharExpand = (charId: string) => {
-    setExpandedChars(prev => ({
-      ...prev,
-      [charId]: !prev[charId]
-    }));
-  };
 
   // Setters that also update the project store so state is remembered
   const setActiveTab = (tab: 'foundation' | 'drafting' | 'editing') => {
@@ -191,7 +182,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     }
   };
 
-  const handleGenerateCharacters = async () => {
+  const handleGenerateCharacters = async (): Promise<boolean> => {
     setLoading('characters');
     setError(null);
     try {
@@ -213,16 +204,18 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         lie: c.lie || '',
       }));
       updateProject(project.id, { characters: charactersWithIds });
+      return true;
     } catch (e: any) {
       setError(e.message);
+      return false;
     } finally {
       setStreamingChapter(null);
       setLoading(null);
     }
   };
 
-  const handleGenerateCharactersFromBible = async () => {
-    if (!series || !series.premise) return;
+  const handleGenerateCharactersFromBible = async (): Promise<boolean> => {
+    if (!series || !series.premise) return false;
     setLoading('characters');
     setError(null);
     try {
@@ -254,15 +247,17 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         lie: c.lie || '',
       }));
       updateProject(project.id, { characters: charactersWithIds });
+      return true;
     } catch (e: any) {
       setError(e.message);
+      return false;
     } finally {
       setStreamingChapter(null);
       setLoading(null);
     }
   };
 
-  const handleGenerateOutline = async () => {
+  const handleGenerateOutline = async (): Promise<boolean> => {
     setLoading('outline');
     setError(null);
     try {
@@ -292,8 +287,10 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
       }));
 
       updateProject(project.id, { outline: result, chapters: newChapters });
+      return true;
     } catch (e: any) {
       setError(e.message);
+      return false;
     } finally {
       setStreamingChapter(null);
       setLoading(null);
@@ -826,803 +823,30 @@ ${formattedText}
       {/* Main Content Area */}
       <div
         ref={contentRef}
-        className={`flex-1 min-h-0 flex flex-col ${
-          activeTab === 'foundation'
-            ? 'overflow-y-auto px-6 py-8'
-            : 'overflow-hidden p-6'
-        }`}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden p-6"
       >
-
         {activeTab === 'foundation' && (
-          <div className="w-full max-w-3xl mx-auto space-y-12 pb-12">
-
-            {/* Book Settings (Pen Name & Prompt) */}
-            <section className="bg-white/40 rounded-xl border border-white/50 shadow-sm transition-all duration-300">
-              <button
-                onClick={() => setIsSettingsExpanded(!isSettingsExpanded)}
-                className="w-full flex items-center justify-between p-4 focus:outline-none text-left"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded bg-slate-100 text-slate-500 flex items-center justify-center">
-                    <User size={14} />
-                  </div>
-                  <h3 className="font-medium text-slate-900 text-sm">Book Settings</h3>
-                  {project.seriesId && (
-                    <span className="ml-2 text-xs px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full font-medium">
-                      Part of a Series
-                    </span>
-                  )}
-                </div>
-                <div className="text-slate-400 hover:text-slate-600 transition-colors">
-                  {isSettingsExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                </div>
-              </button>
-
-              {isSettingsExpanded && (
-                <div className="px-4 pb-4 pt-2 border-t border-slate-200/30 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
-                  {canDraft && (
-                    <div className="md:col-span-2 flex flex-col gap-2 bg-indigo-50/50 border border-indigo-200/50 rounded-lg p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-medium text-slate-800">Optional: Prefill from Voice Profile Studio</p>
-                          <p className="text-[10px] text-slate-500">
-                            Import a Voice Profile (.md) to auto-fill Pen Name, Genre, System Prompt, Guardrails, and Sample Prose for this book. Don&apos;t have one?{' '}
-                            <a
-                              href="https://www.draftsuiteapp.com/voice-profile"
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-indigo-600 hover:text-indigo-800 underline font-medium"
-                            >
-                              Create a Voice DNA Profile →
-                            </a>
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => voiceProfileInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-white border border-indigo-200 rounded-md hover:bg-indigo-50 shadow-xs transition-colors shrink-0"
-                        >
-                          <Upload size={13} />
-                          Import Voice Profile (.md)
-                        </button>
-                        <input
-                          ref={voiceProfileInputRef}
-                          type="file"
-                          accept=".md,.txt,text/markdown,text/plain"
-                          onChange={handleImportBookVoiceProfile}
-                          className="hidden"
-                        />
-                      </div>
-                      {voiceImportNotice && (
-                        <div className={`text-[11px] px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 ${
-                          voiceImportNotice.type === 'success'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-red-50 text-red-700 border border-red-200'
-                        }`}>
-                          <span>{voiceImportNotice.text}</span>
-                          <button
-                            type="button"
-                            onClick={() => setVoiceImportNotice(null)}
-                            className="opacity-70 hover:opacity-100 shrink-0"
-                            aria-label="Dismiss notice"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Pen Name (Optional override)</label>
-                    <input
-                      type="text"
-                      value={project.penName || ''}
-                      onChange={e => updateProject(project.id, { penName: e.target.value })}
-                      placeholder={project.seriesId ? "Inheriting from series..." : "e.g. J.K. Rowling"}
-                      className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Genre</label>
-                    <input
-                      type="text"
-                      value={project.genre || ''}
-                      onChange={e => updateProject(project.id, { genre: e.target.value })}
-                      placeholder="e.g. Cowboy Romance, Sci-Fi, Thriller"
-                      className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                    />
-                  </div>
-                  {canDraft && (
-                    <>
-                      <div className="md:col-span-2">
-                        <label className="block text-xs font-medium text-slate-700 mb-1">System Prompt Override</label>
-                        <textarea
-                          value={project.systemPrompt || ''}
-                          onChange={e => updateProject(project.id, { systemPrompt: e.target.value })}
-                          placeholder={project.seriesId ? "Inheriting from series..." : "Optional: Provide a custom system prompt to override the global defaults for this book."}
-                          className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                        />
-                      </div>
-                      <div className="md:col-span-2 space-y-3 pt-1">
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-0.5">Writing Guardrails Overrides (Optional)</label>
-                          <p className="text-[10px] text-slate-500">Leave blank to inherit from Settings → Writing Guardrails. Setting any field here overrides that guardrail for this book only.</p>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Craft Rules Override</label>
-                          <textarea
-                            value={project.craftRules || ''}
-                            onChange={e => updateProject(project.id, { craftRules: e.target.value })}
-                            placeholder="Inheriting Craft Rules from Settings..."
-                            className="w-full text-xs font-mono p-2 border border-white/40 rounded-lg bg-white/30 min-h-[64px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Banned Words / Anti-Slop Override</label>
-                          <textarea
-                            value={project.antiSlop || ''}
-                            onChange={e => updateProject(project.id, { antiSlop: e.target.value })}
-                            placeholder="Inheriting Banned Words from Settings..."
-                            className="w-full text-xs font-mono p-2 border border-white/40 rounded-lg bg-white/30 min-h-[64px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Anti-Patterns Override</label>
-                          <textarea
-                            value={project.antiPatterns || ''}
-                            onChange={e => updateProject(project.id, { antiPatterns: e.target.value })}
-                            placeholder="Inheriting Anti-Patterns from Settings..."
-                            className="w-full text-xs font-mono p-2 border border-white/40 rounded-lg bg-white/30 min-h-[64px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                          />
-                        </div>
-                      </div>
-                    </>
-                  )}
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Story So Far / Established Facts</label>
-                    <p className="text-[10px] text-slate-500 mb-2">
-                      {canDraft
-                        ? 'Track what the reader already knows to prevent the AI from repeating reveals or re-introducing characters in later chapters.'
-                        : 'Track established plot points, reveals, and continuity details across chapters.'}
-                    </p>
-                    <textarea
-                      value={project.storySoFar || ''}
-                      onChange={e => updateProject(project.id, { storySoFar: e.target.value })}
-                      placeholder="e.g., Wren drives a Subaru. Wyatt fought with his dad. Caleb's face was shown on TV..."
-                      className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[100px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Reserved Locations / Objects</label>
-                    <p className="text-[10px] text-slate-500 mb-2">
-                      {canDraft
-                        ? 'List specific locations or objects that are reserved for future chapters. The drafting engine will avoid having characters reach or interact with them yet.'
-                        : 'List locations or objects you plan to save for later chapters.'}
-                    </p>
-                    <textarea
-                      value={project.reservedLocations || ''}
-                      onChange={e => updateProject(project.id, { reservedLocations: e.target.value })}
-                      placeholder='e.g., "the Relay Core chamber, the traction substation interior, the fused alien lock" — reserved until Ch12/22'
-                      className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                    />
-                  </div>
-                  {canDraft && (
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Sample Prose (Style Reference)</label>
-                      <p className="text-[10px] text-slate-500 mb-2">Paste a paragraph or scene of your own writing. The drafting engine will use this as a reference to match your voice, pacing, and style.</p>
-                      <textarea
-                        value={project.sampleProse || ''}
-                        onChange={e => updateProject(project.id, { sampleProse: e.target.value })}
-                        placeholder={state.settings.sampleProse?.trim() ? "Inheriting Sample Prose from Settings (paste here to override for this book)..." : "Paste your sample prose style reference here..."}
-                        className="w-full text-sm p-2 border border-white/40 rounded-lg bg-white/30 min-h-[120px] resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-
-            {/* Step 1: Premise */}
-            <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-blue-50 text-blue-500 flex items-center justify-center"><FileText size={14} /></div>
-                <h3 className="font-medium text-slate-900">1. Premise</h3>
-              </div>
-              <textarea
-                value={project.premise}
-                onChange={e => updateProject(project.id, { premise: e.target.value })}
-                placeholder="What is your novel about? (e.g. A young programmer discovers her code can alter reality...)"
-                className="w-full h-24 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:bg-white/60 shadow-sm resize-none"
-              />
-
-              {project.seriesId && (
-                <div className="mt-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <div className="w-6 h-6 rounded bg-slate-100 text-slate-500 flex items-center justify-center"><FileText size={14} /></div>
-                    <h4 className="font-medium text-slate-700 text-sm">Previous Books Summary (Optional)</h4>
-                  </div>
-                  <textarea
-                    value={project.previousBooksSummary || ''}
-                    onChange={e => updateProject(project.id, { previousBooksSummary: e.target.value })}
-                    placeholder={canDraft
-                      ? "Briefly summarize what happened in the previous books in this series so the AI stays in context..."
-                      : "Briefly summarize what happened in the previous books in this series for continuity..."}
-                    className="w-full h-20 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-slate-500/50 focus:bg-white/60 shadow-sm resize-none"
-                  />
-                </div>
-              )}
-
-              {canDraft && (
-                <div className="flex flex-col items-end gap-1 mt-2">
-                  <button
-                    onClick={handleGenerateSynopsis}
-                    disabled={loading === 'synopsis' || !project.premise}
-                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                  >
-                    {loading === 'synopsis' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                    {loading === 'synopsis'
-                      ? (streamingSynopsis ? `Streaming Synopsis... (${formatElapsedSeconds(elapsedSeconds)})` : `Thinking... (${formatElapsedSeconds(elapsedSeconds)})`)
-                      : 'Generate Synopsis'}
-                  </button>
-                  {loading === 'synopsis' && !streamingSynopsis && (
-                    <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes before text appears.</p>
-                  )}
-                </div>
-              )}
-            </section>
-
-            {/* Step 2: Synopsis */}
-            <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-purple-50 text-purple-500 flex items-center justify-center"><FileText size={14} /></div>
-                <h3 className="font-medium text-slate-900">2. Expanded Synopsis</h3>
-              </div>
-              <textarea
-                value={streamingSynopsis !== null ? streamingSynopsis : project.synopsis}
-                onChange={e => updateProject(project.id, { synopsis: e.target.value })}
-                readOnly={loading === 'synopsis'}
-                placeholder={canDraft
-                  ? "Write or paste your expanded synopsis here, or generate one from your premise above..."
-                  : "Write or paste your expanded synopsis here..."}
-                className="w-full h-48 p-3 border border-white/40 rounded-lg text-sm bg-white/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:bg-white/60 shadow-sm resize-none"
-              />
-              {canDraft && (
-                <div className="flex flex-col items-end gap-1">
-                  <div className="flex justify-end gap-3 flex-wrap">
-                    {series && series.premise && (
-                      <button
-                        onClick={handleGenerateCharactersFromBible}
-                        disabled={loading === 'characters'}
-                        className="flex items-center gap-2 px-4 py-2 bg-white/50 hover:bg-white/80 border border-slate-200/50 shadow-sm text-slate-800 text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                      >
-                        {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Library size={16} />}
-                        {loading === 'characters' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters from Series Bible'}
-                      </button>
-                    )}
-                    <button
-                      onClick={handleGenerateCharacters}
-                      disabled={loading === 'characters' || !project.synopsis}
-                      className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                    >
-                      {loading === 'characters' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                      {loading === 'characters' ? `Generating Characters... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Characters'}
-                    </button>
-                  </div>
-                  {loading === 'characters' && (
-                    <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes to finish structured JSON.</p>
-                  )}
-                </div>
-              )}
-            </section>
-
-            {/* Step 3: Characters */}
-            <section className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded bg-emerald-50 text-emerald-500 flex items-center justify-center">
-                      <Users size={14} />
-                    </div>
-                    <h3 className="font-medium text-slate-900">3. Cast</h3>
-                  </div>
-                  {project.characters.length > 0 && (
-                    <button
-                      onClick={() => {
-                        const newChar = [
-                          ...project.characters,
-                          {
-                            id: crypto.randomUUID(),
-                            name: '',
-                            role: 'Supporting',
-                            description: '',
-                            identity: '',
-                            physicalDescription: '',
-                            distinctFeatures: '',
-                            coreValues: '',
-                            flaws: '',
-                            fears: '',
-                            want: '',
-                            need: '',
-                            lie: ''
-                          }
-                        ];
-                        updateProject(project.id, { characters: newChar });
-                      }}
-                      className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 transition-colors px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 rounded-lg"
-                    >
-                      <Plus size={14} /> Add Character
-                    </button>
-                  )}
-                </div>
-
-                {project.characters.length === 0 ? (
-                  <div className="p-8 border border-dashed border-white/60 rounded-xl bg-white/10 text-center">
-                    <Users className="mx-auto h-8 w-8 text-slate-400 mb-2 opacity-50" />
-                    <p className="text-xs text-slate-600 mb-4">No characters defined for this novel yet.</p>
-                    <div className="flex justify-center gap-3 flex-wrap">
-                      {canDraft && series && series.premise && (
-                        <button
-                          onClick={handleGenerateCharactersFromBible}
-                          disabled={loading === 'characters'}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-white/50 hover:bg-white/80 border border-slate-200/50 text-slate-800 text-xs font-medium rounded-lg disabled:opacity-50 transition-colors shadow-sm"
-                        >
-                          {loading === 'characters' ? <Loader2 size={12} className="animate-spin" /> : <Library size={12} />}
-                          Generate from Series Bible
-                        </button>
-                      )}
-                      {canDraft && (
-                        <button
-                          onClick={handleGenerateCharacters}
-                          disabled={loading === 'characters' || !project.synopsis}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors shadow-sm"
-                        >
-                          {loading === 'characters' ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
-                          Generate from Synopsis
-                        </button>
-                      )}
-                      <button
-                        onClick={() => {
-                          updateProject(project.id, {
-                            characters: [{
-                              id: crypto.randomUUID(),
-                              name: '',
-                              role: 'Protagonist',
-                              description: '',
-                              identity: '',
-                              physicalDescription: '',
-                              distinctFeatures: '',
-                              coreValues: '',
-                              flaws: '',
-                              fears: '',
-                              want: '',
-                              need: '',
-                              lie: ''
-                            }]
-                          });
-                        }}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors shadow-sm ${
-                          canDraft
-                            ? 'bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800'
-                            : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                        }`}
-                      >
-                        <Plus size={12} /> {canDraft ? 'Add Manually' : 'Add Character'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="grid grid-cols-1 gap-3">
-                      {project.characters.map((c, i) => (
-                        <div key={c.id || i} className="p-4 border border-white/40 rounded-lg bg-white/30 shadow-sm transition-all hover:bg-white/40">
-                          <div className="flex justify-between items-center mb-1 gap-4">
-                            <div className="flex items-center gap-2 flex-1">
-                              <button
-                                onClick={() => toggleCharExpand(c.id)}
-                                className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-white/40 rounded transition-colors"
-                                title={expandedChars[c.id] ? "Collapse Details" : "Expand Details"}
-                              >
-                                {expandedChars[c.id] ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                              </button>
-                              <input
-                                className="font-semibold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 outline-none w-full px-1 py-0.5 rounded transition-colors"
-                                value={c.name}
-                                placeholder="Character Name"
-                                onChange={(e) => {
-                                  const newChar = [...project.characters];
-                                  newChar[i] = { ...newChar[i], name: e.target.value };
-                                  updateProject(project.id, { characters: newChar });
-                                }}
-                              />
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <input
-                                className="text-xs font-medium text-indigo-700 bg-indigo-100/80 px-2.5 py-1 rounded uppercase tracking-wider outline-none border border-transparent focus:border-indigo-300 w-28 text-center transition-colors placeholder:text-indigo-400 font-sans"
-                                value={c.role}
-                                placeholder="ROLE"
-                                onChange={(e) => {
-                                  const newChar = [...project.characters];
-                                  newChar[i] = { ...newChar[i], role: e.target.value };
-                                  updateProject(project.id, { characters: newChar });
-                                }}
-                              />
-                              <button
-                                onClick={() => {
-                                  const newChar = project.characters.filter((_, idx) => idx !== i);
-                                  updateProject(project.id, { characters: newChar });
-                                }}
-                                className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
-                                title="Delete Character"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </div>
-                          <textarea
-                            className="text-sm text-slate-700 bg-transparent w-full resize-none h-16 outline-none mt-2 border border-transparent hover:border-slate-200 focus:border-indigo-500/30 focus:bg-white/20 p-1 rounded transition-all"
-                            value={c.description}
-                            placeholder="Brief character summary or role overview..."
-                            onChange={(e) => {
-                              const newChar = [...project.characters];
-                              newChar[i] = { ...newChar[i], description: e.target.value };
-                              updateProject(project.id, { characters: newChar });
-                            }}
-                          />
-
-                          {expandedChars[c.id] && (
-                            <div className="mt-4 pt-4 border-t border-white/20 grid grid-cols-1 md:grid-cols-3 gap-4 animate-in fade-in slide-in-from-top-1 duration-200">
-                              {/* Profile & Appearance */}
-                              <div className="space-y-3 bg-white/10 p-3 rounded-lg border border-white/10">
-                                <h4 className="text-xs font-bold text-indigo-800 tracking-wide uppercase flex items-center gap-1">
-                                  <Users size={12} className="text-indigo-600" />
-                                  Profile & Appearance
-                                </h4>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Identity</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.identity || ''}
-                                    placeholder="Occupation, core identity, background..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], identity: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Physical Description</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.physicalDescription || ''}
-                                    placeholder="Age, height, build, style..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], physicalDescription: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Distinct Features</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.distinctFeatures || ''}
-                                    placeholder="Scars, mannerisms, key physical traits..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], distinctFeatures: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-                              </div>
-
-                              {/* Psychology & Beliefs */}
-                              <div className="space-y-3 bg-white/10 p-3 rounded-lg border border-white/10">
-                                <h4 className="text-xs font-bold text-teal-800 tracking-wide uppercase flex items-center gap-1">
-                                  <PenTool size={12} className="text-teal-600" />
-                                  Psychology & Beliefs
-                                </h4>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Core Values</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.coreValues || ''}
-                                    placeholder="Guiding principles, beliefs..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], coreValues: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Flaws</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.flaws || ''}
-                                    placeholder="Core flaws, personality weaknesses..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], flaws: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Fears</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.fears || ''}
-                                    placeholder="Deepest fears or phobias..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], fears: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-                              </div>
-
-                              {/* Character Arc */}
-                              <div className="space-y-3 bg-white/10 p-3 rounded-lg border border-white/10">
-                                <h4 className="text-xs font-bold text-rose-800 tracking-wide uppercase flex items-center gap-1">
-                                  <Layers size={12} className="text-rose-600" />
-                                  Character Arc
-                                </h4>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">The Want (External Goal)</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.want || ''}
-                                    placeholder="What they think they want..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], want: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">The Need (Internal Growth)</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.need || ''}
-                                    placeholder="What they actually need to learn..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], need: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-
-                                <div className="space-y-1">
-                                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">The Lie</label>
-                                  <textarea
-                                    className="text-xs text-slate-800 bg-white/40 w-full resize-none h-14 outline-none border border-white/20 focus:border-indigo-500 focus:bg-white/80 p-1.5 rounded transition-all"
-                                    value={c.lie || ''}
-                                    placeholder="The false belief holding them back..."
-                                    onChange={(e) => {
-                                      const newChar = [...project.characters];
-                                      newChar[i] = { ...newChar[i], lie: e.target.value };
-                                      updateProject(project.id, { characters: newChar });
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      <button
-                        onClick={() => {
-                          const newChar = [
-                            ...project.characters,
-                            {
-                              id: crypto.randomUUID(),
-                              name: '',
-                              role: 'Supporting',
-                              description: '',
-                              identity: '',
-                              physicalDescription: '',
-                              distinctFeatures: '',
-                              coreValues: '',
-                              flaws: '',
-                              fears: '',
-                              want: '',
-                              need: '',
-                              lie: ''
-                            }
-                          ];
-                          updateProject(project.id, { characters: newChar });
-                        }}
-                        className="flex items-center justify-center gap-2 p-3 border border-dashed border-white/60 rounded-lg hover:bg-white/30 text-slate-600 hover:text-slate-900 text-sm font-medium transition-all mt-2"
-                      >
-                        <Plus size={16} /> Add Another Character
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                    <div className="mt-6 pt-4 border-t border-white/20">
-                      <h4 className="font-medium text-slate-900 text-sm mb-2">Outline Configuration</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                        <div className="flex flex-col gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-600 mb-1">Target Chapters</label>
-                            <input
-                              type="number"
-                              min={1}
-                              value={project.targetChapterCount || 10}
-                              onChange={(e) => updateProject(project.id, { targetChapterCount: parseInt(e.target.value) || 10 })}
-                              className="w-full px-3 py-2 border border-white/40 bg-white/50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                            />
-                            <p className="text-[10px] text-slate-500 mt-1">How many chapters to outline in total.</p>
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-600 mb-1">Perspective (POV Type)</label>
-                            <select
-                              value={project.povType || 'Third Person Limited'}
-                              onChange={(e) => updateProject(project.id, { povType: e.target.value })}
-                              className="w-full px-3 py-2 border border-white/40 bg-white/50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                            >
-                              <option value="First Person (I/me)">First Person (I/me)</option>
-                              <option value="Third Person Limited">Third Person Limited (he/she)</option>
-                              <option value="Third Person Omniscient">Third Person Omniscient</option>
-                            </select>
-                            <div className="flex items-center gap-2 mt-2 select-none cursor-pointer">
-                              <input
-                                type="checkbox"
-                                id="dualPov"
-                                checked={!!project.dualPov}
-                                onChange={(e) => updateProject(project.id, { dualPov: e.target.checked })}
-                                className="h-4 w-4 rounded border-white/40 text-indigo-600 bg-white/50 focus:ring-indigo-500/20 cursor-pointer"
-                              />
-                              <label htmlFor="dualPov" className="text-xs font-medium text-slate-700 cursor-pointer">
-                                Dual POV (Protagonist + Love Interest)
-                              </label>
-                            </div>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">Structural Template (Optional)</label>
-                          <textarea
-                            value={project.outlineTemplate || ''}
-                            onChange={(e) => updateProject(project.id, { outlineTemplate: e.target.value })}
-                            placeholder="e.g., Save the Cat, Hero's Journey, Romancing the Beat... Paste your beat sheet here."
-                            className="w-full px-3 py-2 border border-white/40 bg-white/50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 h-24 resize-none"
-                          />
-                          <p className="text-[10px] text-slate-500 mt-1">
-                            {canDraft
-                              ? 'If provided, the AI will map the chapters to these beats.'
-                              : 'Keep your beat sheet or structural notes here for reference.'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1">
-                        <div className="flex justify-end gap-3 flex-wrap">
-                          <button
-                            onClick={handleAddManualChapter}
-                            className={`flex items-center gap-2 px-4 py-2 shadow-sm text-sm font-medium rounded-lg transition-colors ${
-                              canDraft
-                                ? 'bg-white/50 hover:bg-white/80 border border-white/60 text-slate-800'
-                                : 'bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white'
-                            }`}
-                          >
-                            <Plus size={16} />
-                            {canDraft ? 'Add Chapter Manually' : 'Add Chapter'}
-                          </button>
-                          {canDraft && (
-                            <button
-                              onClick={handleGenerateOutline}
-                              disabled={loading === 'outline'}
-                              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                            >
-                              {loading === 'outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                              {loading === 'outline' ? `Generating Outline... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate Outline'}
-                            </button>
-                          )}
-                        </div>
-                        {canDraft && loading === 'outline' && (
-                          <p className="text-[11px] text-slate-500">Thinking/reasoning models may take a couple of minutes to finish structured JSON.</p>
-                        )}
-                      </div>
-                    </div>
-              </section>
-
-            {/* Step 4: Outline */}
-            {project.outline.length > 0 && (
-              <section className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-500">
-                <div className="flex items-center gap-2 pb-2">
-                  <div className="w-6 h-6 rounded bg-amber-50 text-amber-500 flex items-center justify-center"><ListTree size={14} /></div>
-                  <h3 className="font-medium text-slate-900">4. Chapter Outline</h3>
-                </div>
-                <div className="border-l-2 border-white/40 ml-3 pl-5 space-y-6 relative">
-                  {project.outline.map((o, i) => (
-                    <div key={i} className="relative">
-                      <div className="absolute -left-[27px] top-1 w-3 h-3 rounded-full bg-white border-2 border-indigo-400"></div>
-                      <div className="flex justify-between items-start mb-1 gap-4">
-                        <div className="font-medium text-slate-900 text-sm flex items-center gap-1 w-full max-w-md">
-                          <span className="shrink-0">Ch {o.chapterNumber}:</span>
-                          <input
-                            className="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 outline-none px-1 py-0.5 w-full truncate transition-colors"
-                            value={o.title || ''}
-                            placeholder="Chapter Title"
-                            onChange={(e) => {
-                              const newOutline = [...project.outline];
-                              newOutline[i].title = e.target.value;
-                              updateProject(project.id, { outline: newOutline });
-                            }}
-                          />
-                        </div>
-                        <div className="flex items-center gap-1 text-xs shrink-0">
-                          <span className="text-slate-500">POV:</span>
-                          <input
-                            className="font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded outline-none border border-transparent focus:border-indigo-300 w-24 text-center"
-                            value={o.pov || ''}
-                            placeholder="Character"
-                            onChange={(e) => {
-                              const newOutline = [...project.outline];
-                              newOutline[i].pov = e.target.value;
-                              updateProject(project.id, { outline: newOutline });
-                            }}
-                          />
-                        </div>
-                      </div>
-                      <textarea
-                        className="text-sm text-slate-700 bg-transparent w-full resize-none h-20 outline-none border border-transparent hover:border-slate-200 focus:border-indigo-500/30 focus:bg-white/20 p-1 rounded transition-all leading-relaxed"
-                        value={o.summary || ''}
-                        placeholder="Chapter summary..."
-                        onChange={(e) => {
-                          const newOutline = [...project.outline];
-                          newOutline[i].summary = e.target.value;
-                          updateProject(project.id, { outline: newOutline });
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex justify-between items-center pt-4 gap-3 flex-wrap">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      onClick={handleAddManualChapter}
-                      className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg transition-colors"
-                    >
-                      <Plus size={16} />
-                      {canDraft ? 'Add Chapter Manually' : 'Add Chapter'}
-                    </button>
-                    {canDraft && (
-                      <button
-                        onClick={handleContinueOutline}
-                        disabled={loading === 'continue-outline'}
-                        className="flex items-center gap-2 px-4 py-2 bg-white/40 hover:bg-white/60 border border-white/60 text-slate-800 shadow-sm text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
-                      >
-                        {loading === 'continue-outline' ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
-                        {loading === 'continue-outline' ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})` : 'Generate More Chapters'}
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    onClick={() => setActiveTab('drafting')}
-                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-200 text-sm font-medium rounded-lg transition-colors"
-                  >
-                    Proceed to Drafting
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              </section>
-            )}
-          </div>
+          <FoundationTab
+            key={project.id}
+            project={project}
+            series={series}
+            canDraft={canDraft}
+            globalSampleProse={state.settings.sampleProse || ''}
+            loading={loading}
+            streamingSynopsis={streamingSynopsis}
+            elapsedSeconds={elapsedSeconds}
+            voiceImportNotice={voiceImportNotice}
+            setVoiceImportNotice={setVoiceImportNotice}
+            onImportVoiceProfile={handleImportBookVoiceProfile}
+            onUpdateProject={updateProject}
+            onGenerateSynopsis={handleGenerateSynopsis}
+            onGenerateCharacters={handleGenerateCharacters}
+            onGenerateCharactersFromBible={handleGenerateCharactersFromBible}
+            onGenerateOutline={handleGenerateOutline}
+            onContinueOutline={handleContinueOutline}
+            onAddManualChapter={handleAddManualChapter}
+            onProceedToDrafting={() => setActiveTab('drafting')}
+          />
         )}
 
         {/* Drafting Tab */}
