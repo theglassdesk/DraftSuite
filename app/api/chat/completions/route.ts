@@ -168,6 +168,10 @@ async function streamOpenAICompatible(
   let lastRefusal: string | undefined;
 
   for await (const chunk of completion) {
+    if (chunk?.error) {
+      const errDetail = typeof chunk.error === 'string' ? chunk.error : (chunk.error.message || JSON.stringify(chunk.error));
+      throw new Error(`Provider stream error: ${errDetail}`);
+    }
     const choice = chunk?.choices?.[0];
     if (choice?.finish_reason) {
       lastFinishReason = choice.finish_reason;
@@ -179,7 +183,7 @@ async function streamOpenAICompatible(
     if (delta?.content) {
       emittedContent = true;
       send({ delta: delta.content });
-    } else if (delta?.reasoning || delta?.thinking) {
+    } else if (delta?.reasoning || delta?.reasoning_content || delta?.thinking || (Array.isArray(delta?.reasoning_details) && delta.reasoning_details.length > 0)) {
       send({ thinking: true });
     }
   }
@@ -590,52 +594,232 @@ export async function POST(req: NextRequest) {
         throw new Error("OpenRouter API key is missing. Please add your key in Settings or your .env file (OPENROUTER_API_KEY).");
       }
 
-      const openai = new OpenAI({
-        baseURL: "https://openrouter.ai/api/v1",
-        apiKey,
-      });
+      const openrouterModel = model || "openai/gpt-4o";
+      const parsedTimeout = typeof requestedTimeoutMs === 'number' && Number.isFinite(requestedTimeoutMs)
+        ? requestedTimeoutMs
+        : 600000;
+      const inactivityTimeoutMs = Math.max(30000, Math.min(1800000, parsedTimeout));
+      const maxTotalTimeoutMs = 1800000; // 30 minutes hard ceiling (matches maxDuration)
+      const timeoutMinutes = Math.max(1, Math.round(inactivityTimeoutMs / 60000));
+
+      const openrouterEndpoint = "https://openrouter.ai/api/v1/chat/completions";
+      const openrouterHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+        'HTTP-Referer': 'https://www.draftsuiteapp.com',
+        'X-Title': 'DraftSuite',
+      };
+      const openrouterPayload: Record<string, any> = {
+        model: openrouterModel,
+        messages,
+        temperature,
+        ...(max_tokens ? { max_tokens } : {}),
+        // Always stream internally from OpenRouter via native https.request to bypass
+        // Node undici's 5-minute headersTimeout/bodyTimeout on slow reasoning models.
+        stream: true,
+      };
+
+      const openOpenRouterStream = async (signal: AbortSignal): Promise<LocalHttpResponse> => {
+        const res = await postLocalJson(openrouterEndpoint, openrouterHeaders, openrouterPayload, signal);
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          const errText = await readNodeStreamText(res.stream);
+          let parsedErr = errText;
+          try {
+            const jsonErr = JSON.parse(errText);
+            if (jsonErr?.error) {
+              parsedErr = typeof jsonErr.error === 'string'
+                ? jsonErr.error
+                : (jsonErr.error.message || JSON.stringify(jsonErr.error));
+            }
+          } catch {}
+          throw new Error(`OpenRouter error (${res.statusCode}): ${parsedErr}`);
+        }
+        return res;
+      };
+
+      const consumeOpenRouterStream = async (
+        orRes: LocalHttpResponse,
+        onDelta: (text: string) => void,
+        onThinking?: () => void
+      ): Promise<{ content: string; reasoning: string; finishReason?: string; refusal?: string }> => {
+        const contentType = String(orRes.headers['content-type'] || '').toLowerCase();
+        if (contentType.includes('application/json')) {
+          const rawJson = await readNodeStreamText(orRes.stream);
+          const data = JSON.parse(rawJson);
+          if (data?.error) {
+            const errDetail = typeof data.error === 'string' ? data.error : (data.error.message || JSON.stringify(data.error));
+            throw new Error(`OpenRouter error: ${errDetail}`);
+          }
+          const choice = data?.choices?.[0];
+          const msg = choice?.message;
+          const content = msg?.content || '';
+          const reasoning = msg?.reasoning || msg?.reasoning_content || msg?.thinking || '';
+          if (content) onDelta(content);
+          return { content, reasoning, finishReason: choice?.finish_reason, refusal: msg?.refusal };
+        }
+
+        let content = '';
+        let reasoning = '';
+        let finishReason: string | undefined;
+        let refusal: string | undefined;
+        let buffer = '';
+        const decoder = new TextDecoder();
+
+        const processLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line || line.startsWith(':')) return;
+          const payloadStr = line.startsWith('data:') ? line.slice(5).trim() : line;
+          if (!payloadStr || payloadStr === '[DONE]') return;
+          let parsed: any;
+          try {
+            parsed = JSON.parse(payloadStr);
+          } catch {
+            return;
+          }
+          if (parsed?.error) {
+            const errDetail = typeof parsed.error === 'string'
+              ? parsed.error
+              : (parsed.error.message || JSON.stringify(parsed.error));
+            throw new Error(`OpenRouter error: ${errDetail}`);
+          }
+          const choice = parsed?.choices?.[0];
+          if (choice?.finish_reason) {
+            finishReason = choice.finish_reason;
+          }
+          const deltaObj = choice?.delta;
+          if (deltaObj?.refusal) {
+            refusal = (refusal || '') + deltaObj.refusal;
+          }
+          const textDelta = deltaObj?.content;
+          const thinkingDelta =
+            deltaObj?.reasoning ??
+            deltaObj?.reasoning_content ??
+            deltaObj?.thinking;
+          const hasReasoningDetails = Array.isArray(deltaObj?.reasoning_details) && deltaObj.reasoning_details.length > 0;
+
+          if (textDelta) {
+            content += textDelta;
+            onDelta(textDelta);
+          } else if (thinkingDelta || hasReasoningDetails) {
+            if (typeof thinkingDelta === 'string') {
+              reasoning += thinkingDelta;
+            }
+            onThinking?.();
+          }
+        };
+
+        for await (const chunk of orRes.stream) {
+          buffer += decoder.decode(typeof chunk === 'string' ? Buffer.from(chunk, 'utf-8') : chunk, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const rawLine of lines) {
+            processLine(rawLine);
+          }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          processLine(buffer);
+        }
+
+        return { content, reasoning, finishReason, refusal };
+      };
+
+      const runOpenRouterWithTimeouts = async (
+        onDelta: (text: string) => void,
+        onThinking?: () => void
+      ) => {
+        let isTimedOut = false;
+        const timeoutController = new AbortController();
+        let inactivityTimer: NodeJS.Timeout | null = null;
+        const resetInactivityTimer = () => {
+          if (inactivityTimer) clearTimeout(inactivityTimer);
+          inactivityTimer = setTimeout(() => {
+            isTimedOut = true;
+            timeoutController.abort();
+          }, inactivityTimeoutMs);
+        };
+        const maxTotalTimer = setTimeout(() => {
+          isTimedOut = true;
+          timeoutController.abort();
+        }, maxTotalTimeoutMs);
+
+        resetInactivityTimer();
+
+        const abortHandler = () => timeoutController.abort();
+        if (req.signal) {
+          if (req.signal.aborted) {
+            timeoutController.abort();
+          } else {
+            req.signal.addEventListener('abort', abortHandler);
+          }
+        }
+
+        try {
+          const orRes = await openOpenRouterStream(timeoutController.signal);
+          return await consumeOpenRouterStream(
+            orRes,
+            (delta) => {
+              resetInactivityTimer();
+              onDelta(delta);
+            },
+            () => {
+              resetInactivityTimer();
+              onThinking?.();
+            }
+          );
+        } catch (err: any) {
+          if (isTimedOut) {
+            throw new Error(`OpenRouter request for '${openrouterModel}' timed out after ${timeoutMinutes} minute(s) of inactivity. Reasoning models can take several minutes before outputting text — try increasing the Request Timeout Limit in Settings or using a faster model.`);
+          }
+          if (err?.name === 'AbortError') {
+            throw new Error('Request cancelled.');
+          }
+          throw err;
+        } finally {
+          if (inactivityTimer) clearTimeout(inactivityTimer);
+          clearTimeout(maxTotalTimer);
+          if (req.signal) {
+            req.signal.removeEventListener('abort', abortHandler);
+          }
+        }
+      };
 
       if (stream) {
-        return createSSEResponse((send) =>
-          streamOpenAICompatible(
-            openai,
-            {
-              model: model || "openai/gpt-4o",
-              messages,
-              temperature,
-              max_tokens,
-            },
-            send,
-            req.signal
-          )
-        );
+        return createSSEResponse(async (send, sendComment) => {
+          const keepaliveTimer = setInterval(() => {
+            try {
+              sendComment('keepalive');
+            } catch {}
+          }, 15000);
+
+          try {
+            const { content, finishReason, refusal } = await runOpenRouterWithTimeouts(
+              (delta) => send({ delta }),
+              () => send({ thinking: true })
+            );
+
+            if (!content.trim()) {
+              const details: string[] = [];
+              if (finishReason) details.push(`Finish reason: ${finishReason}`);
+              if (refusal) details.push(`Refusal: ${refusal}`);
+              const extraInfo = details.length > 0 ? ` (${details.join(', ')})` : '';
+              throw new Error(`OpenRouter model '${openrouterModel}' returned an empty stream${extraInfo}.`);
+            }
+          } finally {
+            clearInterval(keepaliveTimer);
+          }
+        });
       }
 
-      const response: any = await openai.chat.completions.create({
-        model: model || "openai/gpt-4o",
-        messages: messages,
-        temperature: temperature,
-        max_tokens: max_tokens || undefined,
-      });
-
-      if (response.error) {
-        const errDetail = typeof response.error === 'string' ? response.error : JSON.stringify(response.error);
-        throw new Error(`OpenRouter error: ${errDetail}`);
-      }
-
-      const choice = response.choices?.[0];
-      const messageObj = choice?.message;
-      let textContent = messageObj?.content || messageObj?.reasoning || messageObj?.thinking || '';
+      const { content, reasoning, finishReason, refusal } = await runOpenRouterWithTimeouts(() => {});
+      const textContent = content.trim() ? content : reasoning;
 
       if (!textContent || !textContent.trim()) {
-        const finishReason = choice?.finish_reason;
-        const refusal = messageObj?.refusal;
-        let details = [];
+        const details: string[] = [];
         if (finishReason) details.push(`Finish reason: ${finishReason}`);
         if (refusal) details.push(`Refusal: ${refusal}`);
         const extraInfo = details.length > 0 ? ` (${details.join(', ')})` : '';
-
-        throw new Error(`OpenRouter returned an empty response for model '${model}'${extraInfo}. The prompt may have been filtered or the model did not generate output.`);
+        throw new Error(`OpenRouter returned an empty response for model '${openrouterModel}'${extraInfo}. The prompt may have been filtered or the model did not generate output.`);
       }
 
       return NextResponse.json({

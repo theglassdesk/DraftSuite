@@ -45,6 +45,7 @@ export async function generateChatCompletion(
     throw new Error('AI capabilities are currently disabled in Settings.');
   }
   let timerId: NodeJS.Timeout | null = null;
+  let maxTotalTimerId: NodeJS.Timeout | null = null;
   let isTimedOut = false;
   const controller = new AbortController();
 
@@ -57,11 +58,25 @@ export async function generateChatCompletion(
   }
 
   const effectiveTimeoutMs = (timeoutMs && timeoutMs > 0) ? timeoutMs : defaultRequestTimeoutMs;
-  if (effectiveTimeoutMs > 0) {
+  const maxTotalTimeoutMs = Math.max(effectiveTimeoutMs, 30 * 60 * 1000);
+
+  const resetInactivityTimer = () => {
+    if (effectiveTimeoutMs <= 0) return;
+    if (timerId) clearTimeout(timerId);
     timerId = setTimeout(() => {
       isTimedOut = true;
       controller.abort();
     }, effectiveTimeoutMs);
+  };
+
+  if (effectiveTimeoutMs > 0) {
+    resetInactivityTimer();
+    if (onChunk) {
+      maxTotalTimerId = setTimeout(() => {
+        isTimedOut = true;
+        controller.abort();
+      }, maxTotalTimeoutMs);
+    }
   }
 
   try {
@@ -132,7 +147,11 @@ export async function generateChatCompletion(
             if (parsed.error) {
               throw new Error(`API Error: ${parsed.error}`);
             }
+            if (parsed.thinking) {
+              resetInactivityTimer();
+            }
             if (parsed.delta) {
+              resetInactivityTimer();
               content += parsed.delta;
               onChunk(parsed.delta, content);
             }
@@ -152,6 +171,7 @@ export async function generateChatCompletion(
     }
 
     if (timerId) clearTimeout(timerId);
+    if (maxTotalTimerId) clearTimeout(maxTotalTimerId);
 
     if (!content || !content.trim()) {
       throw new Error(`The AI model (${model}) returned an empty response. This can happen if the provider filters the output, encounters an internal error, or runs out of tokens.`);
@@ -173,14 +193,20 @@ export async function generateChatCompletion(
     return content;
   } catch (error: any) {
     if (timerId) clearTimeout(timerId);
+    if (maxTotalTimerId) clearTimeout(maxTotalTimerId);
 
     let errorMessage = error.message || error.toString();
 
     if (isTimedOut) {
       const timeoutMin = effectiveTimeoutMs ? Math.round(effectiveTimeoutMs / 60000) : 5;
-      errorMessage = `Request timed out after ${timeoutMin} minute(s).\n\n` +
-        `• Analyzing a full manuscript or running a large local/reasoning model can take several minutes to process.\n` +
-        `• Solution: Increase the Request Timeout Limit in Settings, enable "Skip thinking/reasoning for local models" for faster local output, or analyze one chapter at a time.`;
+      const isLocal = provider === 'local';
+      errorMessage = isLocal
+        ? `Request timed out after ${timeoutMin} minute(s).\n\n` +
+          `• Analyzing a full manuscript or running a large local/reasoning model can take several minutes to process.\n` +
+          `• Solution: Increase the Request Timeout Limit in Settings, enable "Skip thinking/reasoning for local models" for faster local output, or analyze one chapter at a time.`
+        : `Request timed out after ${timeoutMin} minute(s) of inactivity.\n\n` +
+          `• Deep reasoning models (like Astra) or large attached contexts can take several minutes before outputting text.\n` +
+          `• Solution: Increase the Request Timeout Limit in Settings (up to 30 minutes), try a faster model, or reduce the attached context.`;
     } else if (error.name === 'AbortError') {
       console.log("Chat completion request aborted by user.");
       errorMessage = "Request cancelled by user.";

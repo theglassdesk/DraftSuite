@@ -1,8 +1,15 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { NovelProject, SeriesProject, Character } from '@/lib/store';
 import { formatElapsedSeconds } from '@/hooks/useElapsedTimer';
+import {
+  CodexExportFormat,
+  exportBookCodex,
+  hasCodexContent,
+  parseBookCodexJson,
+} from '@/lib/codex';
+import { showAlert, showConfirm } from '@/lib/dialogs';
 import {
   Loader2,
   Play,
@@ -21,6 +28,7 @@ import {
   X,
   Library,
   Upload,
+  Download,
   SlidersHorizontal,
   BookOpen,
 } from 'lucide-react';
@@ -90,7 +98,110 @@ export function FoundationTab({
   const [lastStepTab, setLastStepTab] = useState<'story' | 'cast' | 'outline'>('story');
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
   const [isStoryMemoryExpanded, setIsStoryMemoryExpanded] = useState(false);
+  const [showCodexMenu, setShowCodexMenu] = useState(false);
+  const [codexNotice, setCodexNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const voiceProfileInputRef = useRef<HTMLInputElement>(null);
+  const codexImportInputRef = useRef<HTMLInputElement>(null);
+  const codexMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showCodexMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (codexMenuRef.current && !codexMenuRef.current.contains(e.target as Node)) {
+        setShowCodexMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCodexMenu(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showCodexMenu]);
+
+  useEffect(() => {
+    if (!codexNotice) return;
+    const timer = setTimeout(() => setCodexNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [codexNotice]);
+
+  const handleExportCodex = async (format: CodexExportFormat) => {
+    setShowCodexMenu(false);
+    if (!hasCodexContent(project)) {
+      await showAlert(
+        'Add some Story, Cast, Outline, or Book Settings content before exporting the Book Codex.',
+        { title: 'Nothing to Export', type: 'info' }
+      );
+      return;
+    }
+    try {
+      const saved = await exportBookCodex(project, format, series);
+      if (saved) {
+        const extLabel = format.toUpperCase();
+        setCodexNotice({ type: 'success', text: `Book Codex exported as .${format} (${extLabel}).` });
+      }
+    } catch (err) {
+      console.error('Codex export failed:', err);
+      await showAlert('Failed to export Book Codex.', { title: 'Export Error', type: 'error' });
+    }
+  };
+
+  const applyCodexImportContent = async (rawContent: string) => {
+    try {
+      const parsed = parseBookCodexJson(rawContent);
+      const sourceLabel = parsed.sourceTitle ? ` from "${parsed.sourceTitle}"` : '';
+      const confirmed = await showConfirm(
+        `Import Book Codex${sourceLabel} into "${project.title || 'this book'}"?\n\n` +
+          `Sections to import: ${parsed.summaryItems.join(', ')}.\n\n` +
+          `Existing Foundation fields included in this codex will be replaced. Your drafted chapters will not be affected.`,
+        {
+          title: 'Import Book Codex',
+          confirmLabel: 'Import Codex',
+          cancelLabel: 'Cancel',
+          type: 'question',
+        }
+      );
+      if (!confirmed) return;
+      onUpdateProject(project.id, parsed.updates);
+      setCodexNotice({
+        type: 'success',
+        text: `Imported Book Codex (${parsed.summaryItems.join(', ')}).`,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to import Book Codex.';
+      await showAlert(message, { title: 'Import Error', type: 'error' });
+    }
+  };
+
+  const handleImportCodexClick = async () => {
+    setShowCodexMenu(false);
+    if (typeof window !== 'undefined' && window.electronAPI?.showOpenDialog) {
+      const res = await window.electronAPI.showOpenDialog({
+        title: 'Import Book Codex (.json)',
+        filters: [{ name: 'DraftSuite Book Codex (JSON)', extensions: ['json'] }],
+      });
+      if (res?.content) {
+        await applyCodexImportContent(res.content);
+      }
+      return;
+    }
+    codexImportInputRef.current?.click();
+  };
+
+  const handleCodexFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await applyCodexImportContent(text);
+    } catch {
+      await showAlert('Could not read the selected file.', { title: 'Import Error', type: 'error' });
+    }
+  };
 
   const selectStepTab = (tab: 'story' | 'cast' | 'outline') => {
     setLastStepTab(tab);
@@ -239,32 +350,159 @@ export function FoundationTab({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={toggleBookSettings}
-          title={subTab === 'settings' ? `Close Book Settings (return to ${lastStepLabel})` : 'Open Book Settings'}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-all ${
-            subTab === 'settings'
-              ? 'bg-white/80 border-white/60 text-slate-900 shadow-sm hover:bg-white/95'
-              : 'bg-white/30 border-white/40 text-slate-600 hover:text-slate-900 hover:bg-white/50'
+        <div className="flex items-center gap-2">
+          {/* Book Codex Export / Import Dropdown */}
+          <div className="relative" ref={codexMenuRef}>
+            <button
+              type="button"
+              onClick={() => setShowCodexMenu((prev) => !prev)}
+              title="Export or import this book's Foundation (Book Codex)"
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border transition-all ${
+                showCodexMenu
+                  ? 'bg-white/80 border-white/60 text-slate-900 shadow-sm'
+                  : 'bg-white/30 border-white/40 text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <Download size={14} className={showCodexMenu ? 'text-indigo-600' : 'text-slate-500'} />
+              <span>Book Codex</span>
+              <ChevronDown
+                size={12}
+                className={`text-slate-400 transition-transform ${showCodexMenu ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            <input
+              ref={codexImportInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleCodexFileChange}
+              className="hidden"
+            />
+
+            {showCodexMenu && (
+              <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1">
+                  Export Book Codex
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleExportCodex('json')}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between gap-2 transition-colors"
+                >
+                  <div>
+                    <div className="font-medium">DraftSuite Codex (.json)</div>
+                    <div className="text-[10px] text-slate-400">Re-importable into another book</div>
+                  </div>
+                  <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded shrink-0">
+                    .json
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportCodex('md')}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between gap-2 transition-colors"
+                >
+                  <div>
+                    <div className="font-medium">Markdown (.md)</div>
+                    <div className="text-[10px] text-slate-400">Portable for notes &amp; other apps</div>
+                  </div>
+                  <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                    .md
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportCodex('doc')}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between gap-2 transition-colors"
+                >
+                  <div>
+                    <div className="font-medium">Word Document (.doc)</div>
+                    <div className="text-[10px] text-slate-400">Formatted for Word / Docs</div>
+                  </div>
+                  <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                    .doc
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportCodex('txt')}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between gap-2 transition-colors"
+                >
+                  <div>
+                    <div className="font-medium">Plain Text (.txt)</div>
+                    <div className="text-[10px] text-slate-400">Universal plain text</div>
+                  </div>
+                  <span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">
+                    .txt
+                  </span>
+                </button>
+
+                <div className="my-1.5 border-t border-slate-100" />
+                <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Import Book Codex
+                </div>
+                <button
+                  type="button"
+                  onClick={handleImportCodexClick}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center gap-2 transition-colors"
+                >
+                  <Upload size={13} className="text-indigo-500 shrink-0" />
+                  <div>
+                    <div className="font-medium">Import Codex (.json)...</div>
+                    <div className="text-[10px] text-slate-400">Load Foundation into this book</div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleBookSettings}
+            title={subTab === 'settings' ? `Close Book Settings (return to ${lastStepLabel})` : 'Open Book Settings'}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-all ${
+              subTab === 'settings'
+                ? 'bg-white/80 border-white/60 text-slate-900 shadow-sm hover:bg-white/95'
+                : 'bg-white/30 border-white/40 text-slate-600 hover:text-slate-900 hover:bg-white/50'
+            }`}
+          >
+            <SlidersHorizontal size={14} className={subTab === 'settings' ? 'text-indigo-600' : 'text-slate-500'} />
+            <span>Book Settings</span>
+            {project.seriesId && (
+              <span className="text-[10px] px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded-full font-semibold">
+                Series
+              </span>
+            )}
+            {subTab === 'settings' ? (
+              <X size={13} className="text-slate-500 ml-0.5" />
+            ) : (
+              hasCustomBookSettings && (
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" title="Custom book settings configured" />
+              )
+            )}
+          </button>
+        </div>
+      </div>
+
+      {codexNotice && (
+        <div
+          className={`shrink-0 mb-3 text-xs px-3.5 py-2 rounded-xl flex items-center justify-between gap-2 border ${
+            codexNotice.type === 'success'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-red-50 text-red-700 border-red-200'
           }`}
         >
-          <SlidersHorizontal size={14} className={subTab === 'settings' ? 'text-indigo-600' : 'text-slate-500'} />
-          <span>Book Settings</span>
-          {project.seriesId && (
-            <span className="text-[10px] px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded-full font-semibold">
-              Series
-            </span>
-          )}
-          {subTab === 'settings' ? (
-            <X size={13} className="text-slate-500 ml-0.5" />
-          ) : (
-            hasCustomBookSettings && (
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" title="Custom book settings configured" />
-            )
-          )}
-        </button>
-      </div>
+          <span>{codexNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setCodexNotice(null)}
+            className="opacity-70 hover:opacity-100 shrink-0"
+            aria-label="Dismiss notice"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {/* SUB-TAB 1: STORY (Premise + Expanded Synopsis) */}
       {subTab === 'story' && (

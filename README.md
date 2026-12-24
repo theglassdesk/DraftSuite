@@ -14,6 +14,13 @@ Manage multi-book series, character bibles, chapter outlines, full manuscripts, 
 
 ---
 
+## What's New in v0.2.3
+
+* **Book Codex Export & Import (Foundation Tab)**: Export only your book's Foundation items—**Story**, **Cast**, **Outline**, and **Book Settings** (omitting blank fields)—as a re-importable **DraftSuite Codex (`.json`)**, **Markdown (`.md`)**, **Word Document (`.doc`)**, or **Plain Text (`.txt`)**, and import `.json` codices into another book on the same or another computer without affecting drafted chapters.
+* **OpenRouter & Reasoning Model Streaming Reliability**: Upgraded OpenRouter inference to native HTTPS streaming with SSE keepalives, activity-aware timeouts (up to **30 minutes**), and full reasoning-token handling so deep reasoning models (such as GPT-6.3 Astra) don't hit premature 5-minute cutoffs.
+
+---
+
 ## What's New in v0.2.2
 
 * **Redesigned Foundation Tab**: Rebuilt the Foundation workspace with dedicated stepper sub-tabs and side-by-side layouts for faster story-bible planning, character development, and outlining.
@@ -137,7 +144,7 @@ npm install
 # Launch as a native cross-platform Desktop app (Electron)
 npm run electron:dev
 
-# OR run as a local web app on http://localhost:3000
+# OR run as a local web app on http://localhost:3110
 npm run dev
 ```
 
