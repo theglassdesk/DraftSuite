@@ -416,7 +416,9 @@ ipcMain.handle('dialog:saveFile', async (_event, options = {}) => {
   if (result.canceled || !result.filePath) {
     return null;
   }
-  if (options.content !== undefined) {
+  if (options.contentBase64 !== undefined) {
+    await fs.promises.writeFile(result.filePath, Buffer.from(options.contentBase64, 'base64'));
+  } else if (options.content !== undefined) {
     await fs.promises.writeFile(result.filePath, options.content, 'utf-8');
   }
   return { filePath: result.filePath, fileName: path.basename(result.filePath) };

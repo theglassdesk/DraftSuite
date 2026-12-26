@@ -1,10 +1,17 @@
 import type { Character, ChapterOutline, NovelProject, SeriesProject } from './store';
+import {
+  buildDocxBlob,
+  buildDocxBytes,
+  DocxBlock,
+  splitParagraphBlocks,
+  uint8ArrayToBase64,
+} from './docx';
 
 export const CODEX_FORMAT_ID = 'draftsuite-book-codex' as const;
 export const CODEX_SCHEMA_VERSION = 1;
 export const CODEX_APP_VERSION = '0.2.3';
 
-export type CodexExportFormat = 'json' | 'md' | 'doc' | 'txt';
+export type CodexExportFormat = 'json' | 'md' | 'docx' | 'txt';
 
 export interface CodexCharacterExport {
   name?: string;
@@ -79,23 +86,6 @@ function sanitizeFilename(title: string): string {
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
     .replace(/\s+/g, '_');
   return cleaned || 'untitled-book';
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function paragraphsToHtml(text: string): string {
-  return text
-    .split(/\r?\n\r?\n/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p>${escapeHtml(p).replace(/\r?\n/g, '<br/>')}</p>`)
-    .join('\n');
 }
 
 export function hasCodexContent(project: NovelProject): boolean {
@@ -449,84 +439,81 @@ export function formatCodexText(project: NovelProject, series?: SeriesProject): 
   return lines.join('\n').trimEnd() + '\n';
 }
 
-export function formatCodexDocHtml(project: NovelProject, series?: SeriesProject): string {
+export function buildCodexDocxBlocks(project: NovelProject, series?: SeriesProject): DocxBlock[] {
   const codex = buildCodexJson(project, series);
-  const sections: string[] = [];
+  const blocks: DocxBlock[] = [
+    { type: 'title', text: `${codex.bookTitle} — Book Codex` },
+  ];
 
   // Metadata
-  const metaParts: string[] = [];
-  if (codex.seriesTitle) metaParts.push(`<strong>Series:</strong> ${escapeHtml(codex.seriesTitle)}`);
-  if (codex.bookSettings?.penName) metaParts.push(`<strong>Pen Name:</strong> ${escapeHtml(codex.bookSettings.penName)}`);
-  if (codex.bookSettings?.genre) metaParts.push(`<strong>Genre:</strong> ${escapeHtml(codex.bookSettings.genre)}`);
-  if (metaParts.length > 0) {
-    sections.push(`<p class="meta">${metaParts.join(' &nbsp;|&nbsp; ')}</p>`);
+  const metaItems: Array<{ label: string; value: string }> = [];
+  if (codex.seriesTitle) metaItems.push({ label: 'Series', value: codex.seriesTitle });
+  if (codex.bookSettings?.penName) metaItems.push({ label: 'Pen Name', value: codex.bookSettings.penName });
+  if (codex.bookSettings?.genre) metaItems.push({ label: 'Genre', value: codex.bookSettings.genre });
+  if (metaItems.length > 0) {
+    blocks.push({ type: 'meta', items: metaItems });
   }
 
   // Story
   if (codex.story) {
-    sections.push('<h2>Story</h2>');
+    blocks.push({ type: 'h2', text: 'Story' });
     if (codex.story.premise) {
-      sections.push('<h3>Premise</h3>', paragraphsToHtml(codex.story.premise));
+      blocks.push({ type: 'h3', text: 'Premise' }, ...splitParagraphBlocks(codex.story.premise));
     }
     if (codex.story.synopsis) {
-      sections.push('<h3>Expanded Synopsis</h3>', paragraphsToHtml(codex.story.synopsis));
+      blocks.push({ type: 'h3', text: 'Expanded Synopsis' }, ...splitParagraphBlocks(codex.story.synopsis));
     }
     if (codex.story.previousBooksSummary) {
-      sections.push('<h3>Previous Books Summary</h3>', paragraphsToHtml(codex.story.previousBooksSummary));
+      blocks.push(
+        { type: 'h3', text: 'Previous Books Summary' },
+        ...splitParagraphBlocks(codex.story.previousBooksSummary)
+      );
     }
   }
 
   // Cast
   if (codex.cast && codex.cast.length > 0) {
-    sections.push('<h2>Cast</h2>');
+    blocks.push({ type: 'h2', text: 'Cast' });
     for (const c of codex.cast) {
-      const heading = escapeHtml(c.name?.trim() || 'Untitled Character');
-      const roleSuffix = c.role?.trim() ? ` <span class="role">(${escapeHtml(c.role.trim())})</span>` : '';
-      sections.push(`<h3>${heading}${roleSuffix}</h3>`);
+      const heading = c.name?.trim() || 'Untitled Character';
+      const roleSuffix = c.role?.trim() ? ` (${c.role.trim()})` : '';
+      blocks.push({ type: 'h3', text: `${heading}${roleSuffix}` });
       if (c.description) {
-        sections.push(paragraphsToHtml(c.description));
+        blocks.push(...splitParagraphBlocks(c.description));
       }
-      const items: string[] = [];
       for (const { key, label } of CHARACTER_FIELDS) {
         const value = c[key];
         if (value && value.trim()) {
-          items.push(`<li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value.trim()).replace(/\r?\n/g, '<br/>')}</li>`);
+          blocks.push({ type: 'bullet', label, text: value.trim() });
         }
-      }
-      if (items.length > 0) {
-        sections.push(`<ul>${items.join('')}</ul>`);
       }
     }
   }
 
   // Outline
   if (codex.outline) {
-    sections.push('<h2>Outline</h2>');
-    const cfgItems: string[] = [];
+    blocks.push({ type: 'h2', text: 'Outline' });
     if (codex.outline.targetChapterCount) {
-      cfgItems.push(`<li><strong>Target Chapters:</strong> ${codex.outline.targetChapterCount}</li>`);
+      blocks.push({ type: 'bullet', label: 'Target Chapters', text: String(codex.outline.targetChapterCount) });
     }
     if (codex.outline.povType) {
-      cfgItems.push(`<li><strong>Perspective (POV):</strong> ${escapeHtml(codex.outline.povType)}</li>`);
+      blocks.push({ type: 'bullet', label: 'Perspective (POV)', text: codex.outline.povType });
     }
     if (codex.outline.dualPov) {
-      cfgItems.push('<li><strong>Dual POV:</strong> Yes</li>');
-    }
-    if (cfgItems.length > 0) {
-      sections.push(`<ul>${cfgItems.join('')}</ul>`);
+      blocks.push({ type: 'bullet', label: 'Dual POV', text: 'Yes' });
     }
     if (codex.outline.outlineTemplate) {
-      sections.push('<h3>Structural Template</h3>', paragraphsToHtml(codex.outline.outlineTemplate));
+      blocks.push({ type: 'h3', text: 'Structural Template' }, ...splitParagraphBlocks(codex.outline.outlineTemplate));
     }
     if (codex.outline.chapters && codex.outline.chapters.length > 0) {
       for (const ch of codex.outline.chapters) {
-        const titlePart = ch.title?.trim() ? `: ${escapeHtml(ch.title.trim())}` : '';
-        sections.push(`<h3>Chapter ${ch.chapterNumber}${titlePart}</h3>`);
+        const titlePart = ch.title?.trim() ? `: ${ch.title.trim()}` : '';
+        blocks.push({ type: 'h3', text: `Chapter ${ch.chapterNumber}${titlePart}` });
         if (ch.pov?.trim()) {
-          sections.push(`<p class="pov"><strong>POV:</strong> ${escapeHtml(ch.pov.trim())}</p>`);
+          blocks.push({ type: 'paragraph', label: 'POV', text: ch.pov.trim(), muted: true });
         }
         if (ch.summary?.trim()) {
-          sections.push(paragraphsToHtml(ch.summary));
+          blocks.push(...splitParagraphBlocks(ch.summary));
         }
       }
     }
@@ -544,53 +531,31 @@ export function formatCodexDocHtml(project: NovelProject, series?: SeriesProject
       settings?.reservedLocations
   );
   if (settings && hasExtendedSettings) {
-    sections.push('<h2>Book Settings</h2>');
+    blocks.push({ type: 'h2', text: 'Book Settings' });
     if (settings.systemPrompt) {
-      sections.push('<h3>System Prompt Override</h3>', paragraphsToHtml(settings.systemPrompt));
+      blocks.push({ type: 'h3', text: 'System Prompt Override' }, ...splitParagraphBlocks(settings.systemPrompt));
     }
     if (settings.craftRules) {
-      sections.push('<h3>Craft Rules Override</h3>', paragraphsToHtml(settings.craftRules));
+      blocks.push({ type: 'h3', text: 'Craft Rules Override' }, ...splitParagraphBlocks(settings.craftRules));
     }
     if (settings.antiSlop) {
-      sections.push('<h3>Banned Words / Anti-Slop Override</h3>', paragraphsToHtml(settings.antiSlop));
+      blocks.push({ type: 'h3', text: 'Banned Words / Anti-Slop Override' }, ...splitParagraphBlocks(settings.antiSlop));
     }
     if (settings.antiPatterns) {
-      sections.push('<h3>Anti-Patterns Override</h3>', paragraphsToHtml(settings.antiPatterns));
+      blocks.push({ type: 'h3', text: 'Anti-Patterns Override' }, ...splitParagraphBlocks(settings.antiPatterns));
     }
     if (settings.sampleProse) {
-      sections.push('<h3>Sample Prose (Style Reference)</h3>', paragraphsToHtml(settings.sampleProse));
+      blocks.push({ type: 'h3', text: 'Sample Prose (Style Reference)' }, ...splitParagraphBlocks(settings.sampleProse));
     }
     if (settings.storySoFar) {
-      sections.push('<h3>Story Memory</h3>', paragraphsToHtml(settings.storySoFar));
+      blocks.push({ type: 'h3', text: 'Story Memory' }, ...splitParagraphBlocks(settings.storySoFar));
     }
     if (settings.reservedLocations) {
-      sections.push('<h3>Reserved Locations</h3>', paragraphsToHtml(settings.reservedLocations));
+      blocks.push({ type: 'h3', text: 'Reserved Locations' }, ...splitParagraphBlocks(settings.reservedLocations));
     }
   }
 
-  return `<!DOCTYPE html>
-<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-<head>
-<meta charset='utf-8'>
-<title>${escapeHtml(codex.bookTitle)} — Book Codex</title>
-<style>
-  body { font-family: 'Georgia', 'Times New Roman', serif; font-size: 11pt; line-height: 1.55; margin: 1in; color: #111; }
-  h1 { font-size: 22pt; font-weight: bold; margin-bottom: 6pt; color: #111; }
-  h2 { font-size: 15pt; font-weight: bold; margin-top: 22pt; margin-bottom: 8pt; border-bottom: 1px solid #cbd5e1; padding-bottom: 3pt; color: #1e293b; }
-  h3 { font-size: 12pt; font-weight: bold; margin-top: 14pt; margin-bottom: 4pt; color: #334155; }
-  p { margin-top: 0; margin-bottom: 8pt; }
-  ul { margin-top: 2pt; margin-bottom: 10pt; padding-left: 20pt; }
-  li { margin-bottom: 4pt; }
-  .meta { color: #475569; font-size: 10pt; margin-bottom: 16pt; }
-  .role { font-weight: normal; color: #475569; }
-  .pov { color: #475569; font-size: 10pt; margin-bottom: 4pt; }
-</style>
-</head>
-<body>
-<h1>${escapeHtml(codex.bookTitle)} — Book Codex</h1>
-${sections.join('\n')}
-</body>
-</html>`;
+  return blocks;
 }
 
 export async function exportBookCodex(
@@ -599,6 +564,33 @@ export async function exportBookCodex(
   series?: SeriesProject
 ): Promise<boolean> {
   const baseName = `${sanitizeFilename(project.title)}_codex`;
+
+  if (format === 'docx') {
+    const blocks = buildCodexDocxBlocks(project, series);
+    const filename = `${baseName}.docx`;
+
+    if (typeof window !== 'undefined' && window.electronAPI?.showSaveDialog) {
+      const bytes = buildDocxBytes(blocks);
+      const result = await window.electronAPI.showSaveDialog({
+        title: 'Export Book Codex',
+        defaultPath: filename,
+        filters: [{ name: 'Word Document', extensions: ['docx'] }],
+        contentBase64: uint8ArrayToBase64(bytes),
+      });
+      return Boolean(result?.filePath);
+    }
+
+    const blob = buildDocxBlob(blocks);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return true;
+  }
 
   let content: string;
   let extension: string;
@@ -617,12 +609,6 @@ export async function exportBookCodex(
       extension = 'md';
       mimeType = 'text/markdown;charset=utf-8';
       filterName = 'Markdown';
-      break;
-    case 'doc':
-      content = formatCodexDocHtml(project, series);
-      extension = 'doc';
-      mimeType = 'application/msword;charset=utf-8';
-      filterName = 'Word Document';
       break;
     case 'txt':
       content = formatCodexText(project, series);

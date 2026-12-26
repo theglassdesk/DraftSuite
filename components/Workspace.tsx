@@ -5,12 +5,15 @@ import { useStore } from '@/lib/store';
 import { useAICapabilities } from '@/hooks/useAICapabilities';
 import { generateSynopsis, generateCharacters, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate } from '@/lib/inference';
 import { parseVoiceProfileMarkdown } from '@/lib/voiceProfileParser';
+import { buildDocxBlob, DocxBlock, splitParagraphBlocks } from '@/lib/docx';
+import { stripInlineMarkdown } from '@/lib/richMarkdown';
 import { useElapsedTimer, formatElapsedSeconds } from '@/hooks/useElapsedTimer';
 import { Loader2, Play, Check, ChevronRight, ChevronDown, FileText, Users, ListTree, BookOpen, PenTool, Wand2, Download, Plus, Trash2, MessageSquare, Layers, User, X, Library, Upload, BarChart3 } from 'lucide-react';
 import { EditingTab } from './EditingTab';
 import { NonAIEditingTab } from './NonAIEditingTab';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
 import { FoundationTab } from './FoundationTab';
+import { ChapterRichEditor } from './ChapterRichEditor';
  
 export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?: boolean } = {}) {
   const { state, getCurrentProject, updateProject } = useStore();
@@ -23,12 +26,6 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   const [showImportModal, setShowImportModal] = useState(false);
   const [voiceImportNotice, setVoiceImportNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
  
-  // Inline editing state
-  const [selectionRange, setSelectionRange] = useState<{ start: number; end: number; text: string } | null>(null);
-  const [inlineInstruction, setInlineInstruction] = useState('');
-  const [isInlineEditing, setIsInlineEditing] = useState(false);
-  const [pendingRevision, setPendingRevision] = useState<{ start: number; end: number; newText: string } | null>(null);
-
   // 2-step drafting state
   const [showBeatModal, setShowBeatModal] = useState(false);
   const [beatDraftingChapter, setBeatDraftingChapter] = useState<number | null>(null);
@@ -46,16 +43,6 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
   const [showDownloadChapterMenu, setShowDownloadChapterMenu] = useState(false);
 
   const contentRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const backdropRef = useRef<HTMLDivElement>(null);
-
-  // Sync scroll between textarea and backdrop
-  const handleTextareaScroll = () => {
-    if (textareaRef.current && backdropRef.current) {
-      backdropRef.current.scrollTop = textareaRef.current.scrollTop;
-      backdropRef.current.scrollLeft = textareaRef.current.scrollLeft;
-    }
-  };
 
   const setSelectedChapter = useCallback((chapterNum: number | null) => {
     setSelectedChapterState(chapterNum);
@@ -514,9 +501,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     }
   };
 
-  const handleInlineEdit = async () => {
-    if (!selectionRange || !inlineInstruction || !selectedChapter) return;
-    setIsInlineEditing(true);
+  const handleRequestInlineEdit = async (selectedText: string, instruction: string): Promise<string | null> => {
+    if (!selectedText || !instruction || !selectedChapter) return null;
     setError(null);
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
@@ -539,8 +525,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         endpointURL,
         state.settings.draftingModel,
         effectiveSystemPrompt,
-        selectionRange.text,
-        inlineInstruction,
+        selectedText,
+        instruction,
         currentChapter?.content || '',
         previousChapters,
         project.synopsis,
@@ -553,33 +539,11 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         effectiveSampleProse
       );
 
-      setPendingRevision({
-        start: selectionRange.start,
-        end: selectionRange.end,
-        newText: result
-      });
-      setIsInlineEditing(false);
+      return result;
     } catch (e: any) {
       setError(e.message);
-      setIsInlineEditing(false);
+      return null;
     }
-  };
-
-  const acceptRevision = () => {
-    if (!pendingRevision || !selectedChapter) return;
-    const currentChapter = project.chapters.find(c => c.chapterNumber === selectedChapter);
-    if (!currentChapter || !currentChapter.content) return;
-
-    const newContent = currentChapter.content.substring(0, pendingRevision.start) +
-      pendingRevision.newText +
-      currentChapter.content.substring(pendingRevision.end);
-
-    updateProject(project.id, {
-      chapters: project.chapters.map(c => c.chapterNumber === selectedChapter ? { ...c, content: newContent, status: c.status === 'pending' ? 'drafted' : c.status } : c)
-    });
-    setPendingRevision(null);
-    setSelectionRange(null);
-    setInlineInstruction('');
   };
 
   const triggerBlobDownload = (blob: Blob, filename: string) => {
@@ -593,7 +557,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     URL.revokeObjectURL(url);
   };
 
-  const downloadManuscript = (format: 'md' | 'doc' | 'txt') => {
+  const downloadManuscript = (format: 'md' | 'docx' | 'txt') => {
     const title = project.title || 'novel-draft';
     const sortedChapters = [...project.chapters].sort((a, b) => a.chapterNumber - b.chapterNumber);
 
@@ -611,47 +575,26 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
       for (const c of sortedChapters) {
         const outlineInfo = project.outline.find(o => o.chapterNumber === c.chapterNumber);
         content += `CHAPTER ${c.chapterNumber}: ${(outlineInfo?.title || '').toUpperCase()}\n\n`;
-        content += `${c.content}\n\n\n`;
+        content += `${stripInlineMarkdown(c.content)}\n\n\n`;
       }
       const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
       triggerBlobDownload(blob, `${title}.txt`);
-    } else if (format === 'doc') {
-      let chaptersHtml = '';
+    } else if (format === 'docx') {
+      const blocks: DocxBlock[] = [{ type: 'title', text: title }];
       for (const c of sortedChapters) {
         const outlineInfo = project.outline.find(o => o.chapterNumber === c.chapterNumber);
-        const formattedText = (c.content || '')
-          .split(/\r?\n\r?\n/)
-          .filter(p => p.trim())
-          .map(p => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
-          .join('\n');
-
-        chaptersHtml += `<h2 style="page-break-before: always; font-size: 16pt; font-family: 'Georgia', serif; font-weight: bold; margin-top: 24pt; margin-bottom: 12pt;">Chapter ${c.chapterNumber}: ${outlineInfo?.title || ''}</h2>\n${formattedText}\n\n`;
+        const chapterHeading = outlineInfo?.title
+          ? `Chapter ${c.chapterNumber}: ${outlineInfo.title}`
+          : `Chapter ${c.chapterNumber}`;
+        blocks.push({ type: 'h1', text: chapterHeading, pageBreakBefore: true });
+        blocks.push(...splitParagraphBlocks(c.content || '', { indent: true, parseMarkdown: true }));
       }
-
-      const docHtml = `<!DOCTYPE html>
-<html xmlns:o='urn:schemas-microsoft-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-<head>
-<meta charset='utf-8'>
-<title>${title}</title>
-<style>
-  body { font-family: 'Georgia', 'Times New Roman', serif; font-size: 12pt; line-height: 1.6; margin: 1in; color: #111; }
-  h1 { font-size: 26pt; font-family: 'Georgia', serif; font-weight: bold; text-align: center; margin-top: 36pt; margin-bottom: 36pt; }
-  h2 { font-size: 16pt; font-family: 'Georgia', serif; font-weight: bold; margin-top: 24pt; margin-bottom: 12pt; page-break-before: always; }
-  p { margin-bottom: 12pt; text-indent: 0.25in; line-height: 1.6; }
-</style>
-</head>
-<body>
-<h1>${title}</h1>
-${chaptersHtml}
-</body>
-</html>`;
-
-      const blob = new Blob([docHtml], { type: 'application/msword;charset=utf-8' });
-      triggerBlobDownload(blob, `${title}.doc`);
+      const blob = buildDocxBlob(blocks);
+      triggerBlobDownload(blob, `${title}.docx`);
     }
   };
 
-  const downloadChapter = (chapNum: number, title: string, content: string, format: 'md' | 'doc' | 'txt') => {
+  const downloadChapter = (chapNum: number, title: string, content: string, format: 'md' | 'docx' | 'txt') => {
     const cleanTitle = title.replace(/[^a-z0-9]/gi, '_').toLowerCase();
     const baseName = `Chapter_${chapNum}_${cleanTitle}`;
 
@@ -660,35 +603,16 @@ ${chaptersHtml}
       const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
       triggerBlobDownload(blob, `${baseName}.md`);
     } else if (format === 'txt') {
-      const txtContent = `CHAPTER ${chapNum}: ${title.toUpperCase()}\n\n${content}`;
+      const txtContent = `CHAPTER ${chapNum}: ${title.toUpperCase()}\n\n${stripInlineMarkdown(content)}`;
       const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
       triggerBlobDownload(blob, `${baseName}.txt`);
-    } else if (format === 'doc') {
-      const formattedText = (content || '')
-        .split(/\r?\n\r?\n/)
-        .filter(p => p.trim())
-        .map(p => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
-        .join('\n');
-
-      const docHtml = `<!DOCTYPE html>
-<html xmlns:o='urn:schemas-microsoft-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-<head>
-<meta charset='utf-8'>
-<title>Chapter ${chapNum}: ${title}</title>
-<style>
-  body { font-family: 'Georgia', 'Times New Roman', serif; font-size: 12pt; line-height: 1.6; margin: 1in; color: #111; }
-  h2 { font-size: 18pt; font-family: 'Georgia', serif; font-weight: bold; margin-bottom: 16pt; }
-  p { margin-bottom: 12pt; text-indent: 0.25in; line-height: 1.6; }
-</style>
-</head>
-<body>
-<h2>Chapter ${chapNum}: ${title}</h2>
-${formattedText}
-</body>
-</html>`;
-
-      const blob = new Blob([docHtml], { type: 'application/msword;charset=utf-8' });
-      triggerBlobDownload(blob, `${baseName}.doc`);
+    } else if (format === 'docx') {
+      const blocks: DocxBlock[] = [
+        { type: 'h1', text: `Chapter ${chapNum}: ${title}` },
+        ...splitParagraphBlocks(content || '', { indent: true, parseMarkdown: true }),
+      ];
+      const blob = buildDocxBlob(blocks);
+      triggerBlobDownload(blob, `${baseName}.docx`);
     }
   };
 
@@ -734,7 +658,7 @@ ${formattedText}
               <button
                 onClick={() => setShowDownloadDraftMenu(!showDownloadDraftMenu)}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors shadow-sm app-no-drag"
-                title="Download Full Manuscript (.md, .doc, .txt)"
+                title="Download Full Manuscript (.md, .docx, .txt)"
               >
                 <Download size={14} />
                 <span>Download Manuscript</span>
@@ -761,13 +685,13 @@ ${formattedText}
                   </button>
                   <button
                     onClick={() => {
-                      downloadManuscript('doc');
+                      downloadManuscript('docx');
                       setShowDownloadDraftMenu(false);
                     }}
                     className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors app-no-drag"
                   >
-                    <span className="font-medium">Word Document (.doc)</span>
-                    <span className="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">.doc</span>
+                    <span className="font-medium">Word Document (.docx)</span>
+                    <span className="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">.docx</span>
                   </button>
                   <button
                     onClick={() => {
@@ -919,9 +843,10 @@ ${formattedText}
                           )}
                         </div>
                         <textarea
-                          className="text-xs text-slate-600 w-full resize-none h-12 outline-none bg-transparent border border-transparent hover:border-slate-200 focus:border-indigo-500/30 focus:bg-white/20 p-1 rounded transition-all leading-relaxed"
+                          className="text-xs text-slate-600 w-full resize-y min-h-[3rem] h-12 max-h-[45vh] overflow-y-auto custom-scrollbar outline-none bg-transparent border border-transparent hover:border-slate-200 focus:border-indigo-500/30 focus:bg-white/20 p-1 rounded transition-colors leading-relaxed"
                           value={outDef?.summary || ''}
                           placeholder="Chapter summary..."
+                          title="Drag bottom-right corner to expand summary"
                           onChange={(e) => {
                             const newOutline = project.outline.map(o => o.chapterNumber === selectedChapter ? { ...o, summary: e.target.value } : o);
                             updateProject(project.id, { outline: newOutline });
@@ -934,7 +859,7 @@ ${formattedText}
                             <button
                               onClick={() => setShowDownloadChapterMenu(!showDownloadChapterMenu)}
                               className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 border border-white/40 shadow-sm hover:bg-white/30 text-slate-800 text-xs font-medium rounded-lg transition-colors"
-                              title="Download Chapter (.md, .doc, .txt)"
+                              title="Download Chapter (.md, .docx, .txt)"
                             >
                               <Download size={14} className="text-slate-600" />
                               <span>Download</span>
@@ -961,13 +886,13 @@ ${formattedText}
                                 </button>
                                 <button
                                   onClick={() => {
-                                    downloadChapter(selectedChapter, outDef?.title || 'Draft', data.content, 'doc');
+                                    downloadChapter(selectedChapter, outDef?.title || 'Draft', data.content, 'docx');
                                     setShowDownloadChapterMenu(false);
                                   }}
                                   className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center justify-between transition-colors"
                                 >
-                                  <span>Word Document (.doc)</span>
-                                  <span className="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">.doc</span>
+                                  <span>Word Document (.docx)</span>
+                                  <span className="text-[10px] text-slate-400 bg-slate-100 px-1 rounded">.docx</span>
                                 </button>
                                 <button
                                   onClick={() => {
@@ -1016,136 +941,24 @@ ${formattedText}
                         </div>
                       )}
 
-                      <div className="relative w-full h-full">
-                        {/* Fake Highlight Backdrop */}
-                        <div
-                          ref={backdropRef}
-                          className="absolute inset-0 w-full h-full p-0 font-serif text-lg leading-relaxed whitespace-pre-wrap overflow-hidden text-transparent break-words pointer-events-none"
-                        >
-                          {selectionRange && data?.content ? (
-                            <>
-                              {data.content.substring(0, selectionRange.start)}
-                              <mark className="bg-indigo-200/70 text-transparent rounded-sm">{data.content.substring(selectionRange.start, selectionRange.end)}</mark>
-                              {data.content.substring(selectionRange.end)}
-                            </>
-                          ) : (streamingChapter?.chapNum === selectedChapter && streamingChapter.content ? streamingChapter.content : data?.content)}
-                        </div>
-
-                        <textarea
-                          ref={textareaRef}
-                          onScroll={handleTextareaScroll}
-                          value={streamingChapter?.chapNum === selectedChapter && streamingChapter.content ? streamingChapter.content : (data?.content || '')}
-                          readOnly={loading === `chapter-${selectedChapter}`}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            const status = val.trim() === '' ? 'pending' : (data?.status === 'pending' ? 'drafted' : data?.status || 'drafted');
-                            updateProject(project.id, {
-                              chapters: project.chapters.map(c => c.chapterNumber === selectedChapter ? { ...c, content: val, status } : c)
-                            })
-                          }}
-                          onSelect={(e) => {
-                            if (!canDraft) return;
-                            const target = e.currentTarget;
-                            const start = target.selectionStart;
-                            const end = target.selectionEnd;
-                            if (start !== end && data?.content) {
-                              const text = data.content.substring(start, end);
-                              if (text.trim().length > 0) {
-                                setSelectionRange({ start, end, text });
-                                return;
-                              }
-                            }
-                            if (!isInlineEditing && !pendingRevision) {
-                              setSelectionRange(null);
-                            }
-                          }}
-                          onMouseUp={(e) => {
-                            if (!canDraft) return;
-                            const target = e.currentTarget;
-                            const start = target.selectionStart;
-                            const end = target.selectionEnd;
-                            if (start !== end && data?.content) {
-                              const text = data.content.substring(start, end);
-                              if (text.trim().length > 0) {
-                                setSelectionRange({ start, end, text });
-                                return;
-                              }
-                            }
-                          }}
-                          placeholder={canDraft ? "Chapter text will appear here..." : "Start writing your chapter here..."}
-                          className="absolute inset-0 w-full h-full p-0 resize-none outline-none font-serif text-slate-800 text-lg leading-relaxed bg-transparent custom-scrollbar whitespace-pre-wrap break-words z-10"
-                        />
-                      </div>
-
-                      {/* Inline Edit Panel */}
-                      {canDraft && selectionRange && !pendingRevision && (
-                        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-2xl bg-white rounded-xl shadow-2xl border border-slate-200 p-4 animate-in slide-in-from-bottom-4 duration-200 z-20 flex flex-col gap-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                              Inline Edit Selection ({selectionRange.text.length} chars)
-                            </span>
-                            <button
-                              onClick={() => setSelectionRange(null)}
-                              className="text-slate-400 hover:text-slate-600 transition-colors"
-                              disabled={isInlineEditing}
-                            >
-                              <X size={16} />
-                            </button>
-                          </div>
-                          <div className="flex gap-2 items-end">
-                            <textarea
-                              value={inlineInstruction}
-                              onChange={e => setInlineInstruction(e.target.value)}
-                              placeholder="E.g., Fix inconsistency with chapter 1..."
-                              className="flex-1 h-12 text-sm p-2 bg-slate-50 border border-slate-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                              disabled={isInlineEditing}
-                            />
-                            <button
-                              onClick={handleInlineEdit}
-                              disabled={isInlineEditing || !inlineInstruction.trim()}
-                              className="h-12 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors flex items-center justify-center min-w-[100px]"
-                            >
-                              {isInlineEditing ? <Loader2 size={16} className="animate-spin" /> : 'Revise'}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Pending Revision Review Panel */}
-                      {canDraft && pendingRevision && (
-                        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-2xl bg-indigo-50 rounded-xl shadow-2xl border border-indigo-200 p-4 animate-in slide-in-from-bottom-4 duration-200 z-20 flex flex-col gap-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-indigo-600 uppercase tracking-wider flex items-center gap-1">
-                              <Wand2 size={14} /> Review Revision
-                            </span>
-                            <button
-                              onClick={() => { setPendingRevision(null); setSelectionRange(null); setInlineInstruction(''); }}
-                              className="text-slate-400 hover:text-slate-600 transition-colors"
-                            >
-                              <X size={16} />
-                            </button>
-                          </div>
-
-                          <div className="bg-white p-3 rounded-lg text-sm text-slate-800 border border-indigo-100 max-h-40 overflow-y-auto whitespace-pre-wrap font-serif">
-                            {pendingRevision.newText}
-                          </div>
-
-                          <div className="flex justify-end gap-2 mt-1">
-                            <button
-                              onClick={() => setPendingRevision(null)}
-                              className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-lg transition-colors"
-                            >
-                              Reject
-                            </button>
-                            <button
-                              onClick={acceptRevision}
-                              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
-                            >
-                              <Check size={16} /> Accept & Replace
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <ChapterRichEditor
+                        key={`${project.id}-${selectedChapter}`}
+                        value={
+                          streamingChapter?.chapNum === selectedChapter && streamingChapter.content
+                            ? streamingChapter.content
+                            : (data?.content || '')
+                        }
+                        readOnly={loading === `chapter-${selectedChapter}`}
+                        placeholder={canDraft ? "Chapter text will appear here..." : "Start writing your chapter here..."}
+                        canDraft={canDraft}
+                        onChange={(val) => {
+                          const status = val.trim() === '' ? 'pending' : (data?.status === 'pending' ? 'drafted' : data?.status || 'drafted');
+                          updateProject(project.id, {
+                            chapters: project.chapters.map(c => c.chapterNumber === selectedChapter ? { ...c, content: val, status } : c)
+                          });
+                        }}
+                        onRequestInlineEdit={handleRequestInlineEdit}
+                      />
                     </div>
                   </>
                 );

@@ -98,6 +98,8 @@ export type NovelProject = {
   genre?: string;
   lastActiveTab?: 'foundation' | 'drafting' | 'editing';
   lastSelectedChapter?: number | null;
+  lastFoundationSubTab?: 'story' | 'cast' | 'outline' | 'settings';
+  lastSelectedCharacterId?: string | null;
   sampleProse?: string;
   reservedLocations?: string;
 };

@@ -16,7 +16,10 @@ Manage multi-book series, character bibles, chapter outlines, full manuscripts, 
 
 ## What's New in v0.2.3
 
-* **Book Codex Export & Import (Foundation Tab)**: Export only your book's Foundation items—**Story**, **Cast**, **Outline**, and **Book Settings** (omitting blank fields)—as a re-importable **DraftSuite Codex (`.json`)**, **Markdown (`.md`)**, **Word Document (`.doc`)**, or **Plain Text (`.txt`)**, and import `.json` codices into another book on the same or another computer without affecting drafted chapters.
+* **Book Codex Export & Import (Foundation Tab)**: Export only your book's Foundation items—**Story**, **Cast**, **Outline**, and **Book Settings** (omitting blank fields)—as a re-importable **DraftSuite Codex (`.json`)**, **Markdown (`.md`)**, **Word Document (`.docx`)**, or **Plain Text (`.txt`)**, and import `.json` codices into another book on the same or another computer without affecting drafted chapters.
+* **Native `.docx` Word Exports**: Upgraded Full Manuscript, Single Chapter, and Book Codex Word exports from HTML-`.doc` to genuine OOXML **`.docx`** files with real bold/italic formatting so they open cleanly in Apple Pages, Microsoft Word, Google Docs, Scrivener, and Vellum.
+* **Rich-Text Chapter Drafting & Floating Selection Toolbar**: Display real **bold** and *italic* prose in the chapter editor (backed by clean Markdown), with a floating toolbar on text selection for **Bold**, **Italic**, and **Inline Edit**, plus `Cmd/Ctrl + B` and `Cmd/Ctrl + I` shortcuts.
+* **Drafting & Navigation QoL**: Made the chapter summary header in Drafting vertically resizable so long summaries can be expanded cleanly, and persisted each book's last active Foundation sub-tab and selected Cast character across view switches and restarts.
 * **OpenRouter & Reasoning Model Streaming Reliability**: Upgraded OpenRouter inference to native HTTPS streaming with SSE keepalives, activity-aware timeouts (up to **30 minutes**), and full reasoning-token handling so deep reasoning models (such as GPT-6.3 Astra) don't hit premature 5-minute cutoffs.
 
 ---
@@ -84,7 +87,7 @@ Jump straight into drafting by adding chapters manually, building an outline, or
 * **2-Step AI Drafting (when enabled)**:
   1. **Pre-Draft Beats Verification**: Review and edit sequential scene beats before prose is written, checking against future chapter boundaries and reserved locations.
   2. **Streaming Chapter Generation**: Stream chapter prose live with an elapsed timer, or highlight any passage in the editor for targeted inline revisions.
-* **Multi-Format Export**: Download individual chapters or your full manuscript as **Markdown (`.md`)**, **Word Document (`.doc`)**, or **Plain Text (`.txt`)**.
+* **Multi-Format Export**: Download individual chapters or your full manuscript as **Markdown (`.md`)**, **Word Document (`.docx`)**, or **Plain Text (`.txt`)**.
 
 ![Import Manuscript Modal — Dark Mode](docs/images/import-manuscript-dark.png)
 

@@ -25,6 +25,7 @@ export interface ElectronAPI {
     defaultPath?: string;
     filters?: Array<{ name: string; extensions: string[] }>;
     content?: string;
+    contentBase64?: string;
   }) => Promise<{ filePath: string; fileName: string } | null>;
   showMessageBox?: (options: {
     type?: 'none' | 'info' | 'error' | 'question' | 'warning';
