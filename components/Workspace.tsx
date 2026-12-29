@@ -3,7 +3,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '@/lib/store';
 import { useAICapabilities } from '@/hooks/useAICapabilities';
-import { generateSynopsis, generateCharacters, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate } from '@/lib/inference';
+import { generateSynopsis, generateCharacters, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate, parseStoryBibleWithAI } from '@/lib/inference';
+import type { StoryBibleImportMode } from '@/lib/storyBibleParser';
 import { parseVoiceProfileMarkdown } from '@/lib/voiceProfileParser';
 import { buildDocxBlob, DocxBlock, splitParagraphBlocks } from '@/lib/docx';
 import { stripInlineMarkdown } from '@/lib/richMarkdown';
@@ -403,12 +404,33 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     }
   };
 
+  const upsertChapter = (
+    chapters: typeof project.chapters,
+    chapNum: number,
+    patch: Partial<(typeof project.chapters)[number]>
+  ) => {
+    const exists = chapters.some((c) => c.chapterNumber === chapNum);
+    if (exists) {
+      return chapters.map((c) => (c.chapterNumber === chapNum ? { ...c, ...patch } : c));
+    }
+    return [
+      ...chapters,
+      {
+        id: crypto.randomUUID(),
+        chapterNumber: chapNum,
+        content: '',
+        status: 'pending' as const,
+        ...patch,
+      },
+    ];
+  };
+
   const handleGenerateChapter = async (chapNum: number, approvedBeats?: string) => {
     setLoading(`chapter-${chapNum}`);
     setError(null);
     setStreamingChapter({ chapNum, content: '' });
     updateProject(project.id, {
-      chapters: project.chapters.map(c => c.chapterNumber === chapNum ? { ...c, status: 'generating' } : c)
+      chapters: upsertChapter(project.chapters, chapNum, { status: 'generating' })
     });
 
     try {
@@ -473,12 +495,12 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
 
       updateProject(project.id, {
         storySoFar: newStorySoFar,
-        chapters: project.chapters.map(c => c.chapterNumber === chapNum ? { ...c, content: result, status: 'drafted' } : c)
+        chapters: upsertChapter(project.chapters, chapNum, { content: result, status: 'drafted' })
       });
     } catch (e: any) {
       setError(e.message);
       updateProject(project.id, {
-        chapters: project.chapters.map(c => c.chapterNumber === chapNum ? { ...c, status: 'pending' } : c)
+        chapters: upsertChapter(project.chapters, chapNum, { status: 'pending' })
       });
     } finally {
       setStreamingChapter(null);
@@ -770,6 +792,19 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
             onContinueOutline={handleContinueOutline}
             onAddManualChapter={handleAddManualChapter}
             onProceedToDrafting={() => setActiveTab('drafting')}
+            onParseStoryBibleWithAI={(rawText: string, mode: StoryBibleImportMode) => {
+              const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
+              const timeoutMs = (state.settings.requestTimeoutMinutes || 5) * 60 * 1000;
+              return parseStoryBibleWithAI(
+                endpointURL,
+                state.settings.draftingModel,
+                rawText,
+                mode,
+                state.settings.draftingProvider,
+                draftingApiKey,
+                timeoutMs
+              );
+            }}
           />
         )}
 
@@ -954,7 +989,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
                         onChange={(val) => {
                           const status = val.trim() === '' ? 'pending' : (data?.status === 'pending' ? 'drafted' : data?.status || 'drafted');
                           updateProject(project.id, {
-                            chapters: project.chapters.map(c => c.chapterNumber === selectedChapter ? { ...c, content: val, status } : c)
+                            chapters: upsertChapter(project.chapters, selectedChapter, { content: val, status })
                           });
                         }}
                         onRequestInlineEdit={handleRequestInlineEdit}

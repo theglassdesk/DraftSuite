@@ -14,6 +14,14 @@ Manage multi-book series, character bibles, chapter outlines, full manuscripts, 
 
 ---
 
+## What's New in v0.2.4
+
+* **External Story Bible & Outline Importer**: Prefill Foundation tabs from an existing story bible or chapter outline created anywhere else—upload `.md`, `.docx`, `.txt`, DraftSuite `.json`, or paste text directly.
+* **Fast Local & AI-Assisted Parsing**: Use the instant offline **Fast Local** parser for structured Markdown, Word headings, and chapter outlines (works in Pure Writing Mode), or switch to **Parse with AI** to map unstructured notes and prose story bibles into Story, Cast, Outline, and Book Settings.
+* **Selective Preview & Safe Merge**: Preview every detected section before importing, choose which sections to include, and pick **Replace** or **Add / Append** for Cast and Outline—without ever touching drafted manuscript chapters. Includes a dedicated **Import Outline** shortcut right inside the Outline sub-tab.
+
+---
+
 ## What's New in v0.2.3
 
 * **Book Codex Export & Import (Foundation Tab)**: Export only your book's Foundation items—**Story**, **Cast**, **Outline**, and **Book Settings** (omitting blank fields)—as a re-importable **DraftSuite Codex (`.json`)**, **Markdown (`.md`)**, **Word Document (`.docx`)**, or **Plain Text (`.txt`)**, and import `.json` codices into another book on the same or another computer without affecting drafted chapters.

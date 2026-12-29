@@ -19,7 +19,7 @@ export interface ElectronAPI {
   showOpenDialog: (options?: {
     title?: string;
     filters?: Array<{ name: string; extensions: string[] }>;
-  }) => Promise<{ filePath: string; content: string; fileName: string } | null>;
+  }) => Promise<{ filePath: string; content: string; contentBase64?: string; fileName: string } | null>;
   showSaveDialog: (options?: {
     title?: string;
     defaultPath?: string;

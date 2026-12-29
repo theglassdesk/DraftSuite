@@ -10,6 +10,8 @@ import {
   parseBookCodexJson,
 } from '@/lib/codex';
 import { showAlert, showConfirm } from '@/lib/dialogs';
+import type { ParsedStoryBible, StoryBibleImportMode } from '@/lib/storyBibleParser';
+import { ImportStoryBibleModal } from './ImportStoryBibleModal';
 import {
   Loader2,
   Play,
@@ -54,6 +56,7 @@ interface FoundationTabProps {
   onContinueOutline: () => void;
   onAddManualChapter: () => void;
   onProceedToDrafting: () => void;
+  onParseStoryBibleWithAI?: (rawText: string, mode: StoryBibleImportMode) => Promise<ParsedStoryBible>;
 }
 
 function createBlankCharacter(role = 'Supporting'): Character {
@@ -93,6 +96,7 @@ export function FoundationTab({
   onContinueOutline,
   onAddManualChapter,
   onProceedToDrafting,
+  onParseStoryBibleWithAI,
 }: FoundationTabProps) {
   const initialSubTab: FoundationSubTab = project.lastFoundationSubTab || 'story';
   const [subTab, setSubTabState] = useState<FoundationSubTab>(initialSubTab);
@@ -114,6 +118,7 @@ export function FoundationTab({
   };
   const [isStoryMemoryExpanded, setIsStoryMemoryExpanded] = useState(false);
   const [showCodexMenu, setShowCodexMenu] = useState(false);
+  const [storyBibleModalMode, setStoryBibleModalMode] = useState<StoryBibleImportMode | null>(null);
   const [codexNotice, setCodexNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const voiceProfileInputRef = useRef<HTMLInputElement>(null);
   const codexImportInputRef = useRef<HTMLInputElement>(null);
@@ -180,7 +185,22 @@ export function FoundationTab({
         }
       );
       if (!confirmed) return;
-      onUpdateProject(project.id, parsed.updates);
+      const updatesWithChapters = { ...parsed.updates };
+      if (updatesWithChapters.outline && updatesWithChapters.outline.length > 0) {
+        const existingNums = new Set(project.chapters.map((c) => c.chapterNumber));
+        const missingChapters = updatesWithChapters.outline
+          .filter((o) => !existingNums.has(o.chapterNumber))
+          .map((o) => ({
+            id: crypto.randomUUID(),
+            chapterNumber: o.chapterNumber,
+            content: '',
+            status: 'pending' as const,
+          }));
+        if (missingChapters.length > 0) {
+          updatesWithChapters.chapters = [...project.chapters, ...missingChapters];
+        }
+      }
+      onUpdateProject(project.id, updatesWithChapters);
       setCodexNotice({
         type: 'success',
         text: `Imported Book Codex (${parsed.summaryItems.join(', ')}).`,
@@ -454,17 +474,31 @@ export function FoundationTab({
 
                 <div className="my-1.5 border-t border-slate-100" />
                 <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Import Book Codex
+                  Import into Foundation
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCodexMenu(false);
+                    setStoryBibleModalMode('full');
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center gap-2 transition-colors"
+                >
+                  <Upload size={13} className="text-indigo-500 shrink-0" />
+                  <div>
+                    <div className="font-medium">Import Story Bible / Outline...</div>
+                    <div className="text-[10px] text-slate-400">.md, .docx, .txt, .json, or paste</div>
+                  </div>
+                </button>
                 <button
                   type="button"
                   onClick={handleImportCodexClick}
                   className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 flex items-center gap-2 transition-colors"
                 >
-                  <Upload size={13} className="text-indigo-500 shrink-0" />
+                  <FileText size={13} className="text-slate-400 shrink-0" />
                   <div>
-                    <div className="font-medium">Import Codex (.json)...</div>
-                    <div className="text-[10px] text-slate-400">Load Foundation into this book</div>
+                    <div className="font-medium">Quick Import Codex (.json)...</div>
+                    <div className="text-[10px] text-slate-400">Instant load from DraftSuite .json</div>
                   </div>
                 </button>
               </div>
@@ -1084,6 +1118,14 @@ export function FoundationTab({
                     <Plus size={14} />
                     {canDraft ? 'Add Chapter Manually' : 'Add Chapter'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setStoryBibleModalMode('outline')}
+                    className="w-full flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-700 text-xs font-medium rounded-lg transition-colors"
+                  >
+                    <Upload size={13} className="text-indigo-500" />
+                    Import Outline
+                  </button>
                   {canDraft && loading === 'outline' && (
                     <p className="text-[11px] text-slate-500 text-center">
                       Thinking/reasoning models may take a couple of minutes to finish structured JSON.
@@ -1099,35 +1141,46 @@ export function FoundationTab({
                 <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                   Chapter Outline ({project.outline.length} {project.outline.length === 1 ? 'chapter' : 'chapters'})
                 </span>
-                {project.outline.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={onAddManualChapter}
-                      className="flex items-center gap-1 px-2.5 py-1 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-700 text-xs font-medium rounded-lg transition-colors"
-                    >
-                      <Plus size={13} />
-                      Add Chapter
-                    </button>
-                    {canDraft && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStoryBibleModalMode('outline')}
+                    className="flex items-center gap-1 px-2.5 py-1 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-700 text-xs font-medium rounded-lg transition-colors"
+                    title="Import an existing chapter outline (.md, .docx, .txt, or pasted text)"
+                  >
+                    <Upload size={12} className="text-indigo-500" />
+                    Import Outline
+                  </button>
+                  {project.outline.length > 0 && (
+                    <>
                       <button
                         type="button"
-                        onClick={onContinueOutline}
-                        disabled={loading === 'continue-outline'}
-                        className="flex items-center gap-1 px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors"
+                        onClick={onAddManualChapter}
+                        className="flex items-center gap-1 px-2.5 py-1 bg-white/50 hover:bg-white/80 border border-white/60 text-slate-700 text-xs font-medium rounded-lg transition-colors"
                       >
-                        {loading === 'continue-outline' ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <Play size={13} />
-                        )}
-                        {loading === 'continue-outline'
-                          ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})`
-                          : 'Generate More'}
+                        <Plus size={13} />
+                        Add Chapter
                       </button>
-                    )}
-                  </div>
-                )}
+                      {canDraft && (
+                        <button
+                          type="button"
+                          onClick={onContinueOutline}
+                          disabled={loading === 'continue-outline'}
+                          className="flex items-center gap-1 px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors"
+                        >
+                          {loading === 'continue-outline' ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <Play size={13} />
+                          )}
+                          {loading === 'continue-outline'
+                            ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})`
+                            : 'Generate More'}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
 
               {project.outline.length === 0 ? (
@@ -1483,6 +1536,23 @@ export function FoundationTab({
             </div>
           </div>
         </div>
+      )}
+
+      {storyBibleModalMode && (
+        <ImportStoryBibleModal
+          project={project}
+          initialMode={storyBibleModalMode}
+          canDraft={canDraft}
+          onParseWithAI={onParseStoryBibleWithAI}
+          onApplyImport={(updates, importedLabels) => {
+            onUpdateProject(project.id, updates);
+            setCodexNotice({
+              type: 'success',
+              text: `Imported into Foundation: ${importedLabels.join(', ')}.`,
+            });
+          }}
+          onClose={() => setStoryBibleModalMode(null)}
+        />
       )}
     </div>
   );

@@ -392,8 +392,13 @@ ipcMain.handle('dialog:openFile', async (_event, options = {}) => {
     return null;
   }
   const filePath = result.filePaths[0];
+  const fileName = path.basename(filePath);
+  if (filePath.toLowerCase().endsWith('.docx')) {
+    const buf = await fs.promises.readFile(filePath);
+    return { filePath, content: '', contentBase64: buf.toString('base64'), fileName };
+  }
   const content = await fs.promises.readFile(filePath, 'utf-8');
-  return { filePath, content, fileName: path.basename(filePath) };
+  return { filePath, content, fileName };
 });
 
 ipcMain.handle('dialog:saveFile', async (_event, options = {}) => {

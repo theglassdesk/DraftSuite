@@ -1,4 +1,5 @@
 import JSON5 from 'json5';
+import type { ParsedStoryBible, StoryBibleImportMode } from './storyBibleParser';
 
 export type Message = {
   role: 'system' | 'user' | 'assistant';
@@ -1539,4 +1540,189 @@ export async function analyzeManuscript(
     apiUrl, model, systemPrompt, project, chapters, toolType, provider, seriesContext, genre, antiSlop, signal, timeoutMs, apiKey
   );
   return { report, suggestedEdits: [] };
+}
+
+export async function parseStoryBibleWithAI(
+  apiUrl: string,
+  model: string,
+  rawText: string,
+  mode: StoryBibleImportMode = 'full',
+  provider?: string,
+  apiKey?: string,
+  timeoutMs?: number
+): Promise<ParsedStoryBible> {
+  const isOutlineOnly = mode === 'outline';
+
+  const systemInstruction = isOutlineOnly
+    ? `You are a precise fiction-outline extraction assistant. Extract ONLY the chapter outline and outline configuration that actually exist in the user's document. Do NOT invent chapters or details that are not present. Return ONLY valid JSON (no markdown fences, no commentary) matching this schema:
+{
+  "outline": {
+    "targetChapterCount": number (optional),
+    "povType": "First Person (I/me)" | "Third Person Limited" | "Third Person Omniscient" (optional),
+    "dualPov": boolean (optional),
+    "outlineTemplate": string (optional, only if a beat sheet/template is present),
+    "chapters": [
+      { "chapterNumber": number, "title": string, "pov": string, "summary": string }
+    ]
+  }
+}`
+    : `You are a precise story-bible extraction assistant. Extract ONLY the sections and details that actually exist in the user's document and map them into DraftSuite's Foundation schema. Do NOT invent or fabricate missing fields — omit any section or field not present in the source text. Return ONLY valid JSON (no markdown fences, no commentary) matching this schema:
+{
+  "sourceTitle": string (optional),
+  "story": {
+    "premise": string (optional),
+    "synopsis": string (optional),
+    "previousBooksSummary": string (optional)
+  },
+  "cast": [
+    {
+      "name": string,
+      "role": string,
+      "description": string,
+      "identity": string,
+      "physicalDescription": string,
+      "distinctFeatures": string,
+      "coreValues": string,
+      "flaws": string,
+      "fears": string,
+      "want": string,
+      "need": string,
+      "lie": string
+    }
+  ],
+  "outline": {
+    "targetChapterCount": number (optional),
+    "povType": "First Person (I/me)" | "Third Person Limited" | "Third Person Omniscient" (optional),
+    "dualPov": boolean (optional),
+    "outlineTemplate": string (optional),
+    "chapters": [
+      { "chapterNumber": number, "title": string, "pov": string, "summary": string }
+    ]
+  },
+  "bookSettings": {
+    "penName": string (optional),
+    "genre": string (optional),
+    "systemPrompt": string (optional),
+    "craftRules": string (optional),
+    "antiSlop": string (optional),
+    "antiPatterns": string (optional),
+    "sampleProse": string (optional),
+    "storySoFar": string (optional)
+  }
+}`;
+
+  const messages: Message[] = [
+    { role: 'system', content: systemInstruction },
+    {
+      role: 'user',
+      content: `Extract the ${isOutlineOnly ? 'chapter outline' : 'story bible Foundation data'} from the following document:\n\n${rawText}`,
+    },
+  ];
+
+  const response = await generateChatCompletion(
+    apiUrl,
+    model,
+    messages,
+    0.2,
+    undefined,
+    provider,
+    undefined,
+    timeoutMs,
+    apiKey
+  );
+
+  let raw: any;
+  try {
+    raw = parseJSONWithRepair(response);
+  } catch {
+    throw new Error(
+      `Failed to parse AI extraction response as JSON. Try the Fast Local Parser or a different model.`
+    );
+  }
+
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('AI returned an unexpected response format.');
+  }
+
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  const result: ParsedStoryBible = {};
+
+  if (str(raw.sourceTitle)) result.sourceTitle = str(raw.sourceTitle);
+
+  if (!isOutlineOnly && raw.story && typeof raw.story === 'object') {
+    const story: NonNullable<ParsedStoryBible['story']> = {};
+    if (str(raw.story.premise)) story.premise = str(raw.story.premise);
+    if (str(raw.story.synopsis)) story.synopsis = str(raw.story.synopsis);
+    if (str(raw.story.previousBooksSummary)) story.previousBooksSummary = str(raw.story.previousBooksSummary);
+    if (Object.keys(story).length > 0) result.story = story;
+  }
+
+  if (!isOutlineOnly && Array.isArray(raw.cast) && raw.cast.length > 0) {
+    const cast = raw.cast
+      .filter((c: any) => c && typeof c === 'object' && (str(c.name) || str(c.description)))
+      .map((c: any) => ({
+        name: str(c.name) || 'Untitled Character',
+        role: str(c.role) || 'Supporting',
+        description: str(c.description) || '',
+        identity: str(c.identity) || '',
+        physicalDescription: str(c.physicalDescription) || '',
+        distinctFeatures: str(c.distinctFeatures) || '',
+        coreValues: str(c.coreValues) || '',
+        flaws: str(c.flaws) || '',
+        fears: str(c.fears) || '',
+        want: str(c.want) || '',
+        need: str(c.need) || '',
+        lie: str(c.lie) || '',
+      }));
+    if (cast.length > 0) result.cast = cast;
+  }
+
+  if (raw.outline && typeof raw.outline === 'object') {
+    const outline: NonNullable<ParsedStoryBible['outline']> = {};
+    if (typeof raw.outline.targetChapterCount === 'number' && raw.outline.targetChapterCount > 0) {
+      outline.targetChapterCount = Math.round(raw.outline.targetChapterCount);
+    }
+    if (str(raw.outline.povType)) outline.povType = str(raw.outline.povType);
+    if (typeof raw.outline.dualPov === 'boolean') outline.dualPov = raw.outline.dualPov;
+    if (str(raw.outline.outlineTemplate)) outline.outlineTemplate = str(raw.outline.outlineTemplate);
+    if (Array.isArray(raw.outline.chapters) && raw.outline.chapters.length > 0) {
+      const chapters = raw.outline.chapters
+        .filter((ch: any) => ch && typeof ch === 'object')
+        .map((ch: any, idx: number) => ({
+          chapterNumber:
+            typeof ch.chapterNumber === 'number' && Number.isFinite(ch.chapterNumber) && ch.chapterNumber > 0
+              ? Math.round(ch.chapterNumber)
+              : idx + 1,
+          title: str(ch.title) || `Chapter ${idx + 1}`,
+          pov: str(ch.pov) || '',
+          summary: str(ch.summary) || '',
+        }));
+      if (chapters.length > 0) {
+        outline.chapters = chapters;
+        if (!outline.targetChapterCount) outline.targetChapterCount = chapters.length;
+      }
+    }
+    if (Object.keys(outline).length > 0) result.outline = outline;
+  }
+
+  if (!isOutlineOnly && raw.bookSettings && typeof raw.bookSettings === 'object') {
+    const bs: NonNullable<ParsedStoryBible['bookSettings']> = {};
+    const keys = [
+      'penName',
+      'genre',
+      'systemPrompt',
+      'craftRules',
+      'antiSlop',
+      'antiPatterns',
+      'sampleProse',
+      'storySoFar',
+      'reservedLocations',
+    ] as const;
+    for (const k of keys) {
+      if (str(raw.bookSettings[k])) bs[k] = str(raw.bookSettings[k]);
+    }
+    if (Object.keys(bs).length > 0) result.bookSettings = bs;
+  }
+
+  return result;
 }
