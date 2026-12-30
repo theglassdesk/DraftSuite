@@ -155,7 +155,7 @@ npm install
 # Launch as a native cross-platform Desktop app (Electron)
 npm run electron:dev
 
-# OR run as a local web app on http://localhost:3110
+# OR run as a local web app on http://localhost:3000
 npm run dev
 ```
 
