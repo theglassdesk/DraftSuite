@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore } from '@/lib/store';
 import { useAICapabilities } from '@/hooks/useAICapabilities';
-import { generateSynopsis, generateCharacters, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate, parseStoryBibleWithAI } from '@/lib/inference';
+import { generateSynopsis, generateCharacters, generateCharacterVoiceGuide, extractCharacterVoiceFromChapter, generateOutline, continueOutline, generateChapter, generateChapterBeats, generateTitle, generateInlineEdit, generateStorySoFarUpdate, parseStoryBibleWithAI, isSamePovCharacter, type PreviousChapterContextData } from '@/lib/inference';
 import type { StoryBibleImportMode } from '@/lib/storyBibleParser';
 import { parseVoiceProfileMarkdown } from '@/lib/voiceProfileParser';
 import { buildDocxBlob, DocxBlock, splitParagraphBlocks } from '@/lib/docx';
@@ -175,7 +175,19 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     setError(null);
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
-      const result = await generateCharacters(endpointURL, state.settings.draftingModel, effectiveSystemPrompt, project.synopsis, state.settings.draftingProvider, seriesContext, false, draftingApiKey, effectiveGuardrails);
+      const result = await generateCharacters(
+        endpointURL,
+        state.settings.draftingModel,
+        effectiveSystemPrompt,
+        project.synopsis,
+        state.settings.draftingProvider,
+        seriesContext,
+        false,
+        draftingApiKey,
+        effectiveGuardrails,
+        project.povType || 'Third Person Limited',
+        effectiveSampleProse
+      );
       const charactersWithIds = result.map((c: any) => ({
         id: c.id || crypto.randomUUID(),
         name: c.name || '',
@@ -190,6 +202,11 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         want: c.want || '',
         need: c.need || '',
         lie: c.lie || '',
+        sentenceCadence: c.sentenceCadence || '',
+        internalMonologue: c.internalMonologue || '',
+        humorStyle: c.humorStyle || '',
+        wordChoice: c.wordChoice || '',
+        voiceSample: c.voiceSample || '',
       }));
       updateProject(project.id, { characters: charactersWithIds });
       return true;
@@ -217,7 +234,9 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         seriesContext,
         true,
         draftingApiKey,
-        effectiveGuardrails
+        effectiveGuardrails,
+        project.povType || 'Third Person Limited',
+        effectiveSampleProse
       );
       const charactersWithIds = result.map((c: any) => ({
         id: c.id || crypto.randomUUID(),
@@ -233,6 +252,11 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         want: c.want || '',
         need: c.need || '',
         lie: c.lie || '',
+        sentenceCadence: c.sentenceCadence || '',
+        internalMonologue: c.internalMonologue || '',
+        humorStyle: c.humorStyle || '',
+        wordChoice: c.wordChoice || '',
+        voiceSample: c.voiceSample || '',
       }));
       updateProject(project.id, { characters: charactersWithIds });
       return true;
@@ -241,6 +265,94 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
       return false;
     } finally {
       setStreamingChapter(null);
+      setLoading(null);
+    }
+  };
+
+  const handleGenerateCharacterVoice = async (charId: string): Promise<boolean> => {
+    const targetChar = project.characters.find((c) => c.id === charId);
+    if (!targetChar) return false;
+    setLoading(`char-voice-${charId}`);
+    setError(null);
+    try {
+      const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
+      const voice = await generateCharacterVoiceGuide(
+        endpointURL,
+        state.settings.draftingModel,
+        effectiveSystemPrompt,
+        targetChar,
+        project.characters,
+        project.synopsis,
+        project.povType || 'Third Person Limited',
+        state.settings.draftingProvider,
+        seriesContext,
+        effectiveSampleProse,
+        effectiveGuardrails,
+        draftingApiKey
+      );
+      const nextCharacters = project.characters.map((c) =>
+        c.id === charId
+          ? {
+              ...c,
+              sentenceCadence: voice.sentenceCadence || c.sentenceCadence,
+              internalMonologue: voice.internalMonologue || c.internalMonologue,
+              humorStyle: voice.humorStyle || c.humorStyle,
+              wordChoice: voice.wordChoice || c.wordChoice,
+              voiceSample: voice.voiceSample || c.voiceSample,
+            }
+          : c
+      );
+      updateProject(project.id, { characters: nextCharacters });
+      return true;
+    } catch (e: any) {
+      setError(e.message);
+      return false;
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  const handleExtractCharacterVoiceFromChapter = async (charId: string, chapNum: number): Promise<boolean> => {
+    const targetChar = project.characters.find((c) => c.id === charId);
+    const sourceChapter = project.chapters.find((c) => c.chapterNumber === chapNum);
+    const sourceOutline = project.outline.find((o) => o.chapterNumber === chapNum);
+    if (!targetChar || !sourceChapter?.content?.trim()) return false;
+
+    setLoading(`extract-voice-${charId}`);
+    setError(null);
+    try {
+      const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
+      const voice = await extractCharacterVoiceFromChapter(
+        endpointURL,
+        state.settings.draftingModel,
+        effectiveSystemPrompt,
+        targetChar,
+        sourceChapter.content,
+        chapNum,
+        sourceOutline?.title,
+        sourceOutline?.pov,
+        project.povType || 'Third Person Limited',
+        state.settings.draftingProvider,
+        draftingApiKey
+      );
+      const nextCharacters = project.characters.map((c) =>
+        c.id === charId
+          ? {
+              ...c,
+              sentenceCadence: voice.sentenceCadence || c.sentenceCadence,
+              internalMonologue: voice.internalMonologue || c.internalMonologue,
+              humorStyle: voice.humorStyle || c.humorStyle,
+              wordChoice: voice.wordChoice || c.wordChoice,
+              voiceSample: voice.voiceSample || c.voiceSample,
+            }
+          : c
+      );
+      updateProject(project.id, { characters: nextCharacters });
+      return true;
+    } catch (e: any) {
+      setError(e.message);
+      return false;
+    } finally {
       setLoading(null);
     }
   };
@@ -354,6 +466,41 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     }
   };
 
+  const buildPreviousChapterContext = (chapNum: number): PreviousChapterContextData | undefined => {
+    if (chapNum <= 1) return undefined;
+    const currentOutline = project.outline.find(o => o.chapterNumber === chapNum);
+    const prevOutline = project.outline.find(o => o.chapterNumber === chapNum - 1);
+    const prevChapter = project.chapters.find(c => c.chapterNumber === chapNum - 1);
+
+    let samePovChapter: PreviousChapterContextData['samePovChapter'] = undefined;
+    if (currentOutline?.pov?.trim()) {
+      const priorDraftedSamePov = [...project.chapters]
+        .filter(c => c.chapterNumber < chapNum && c.content && c.content.trim() !== '')
+        .sort((a, b) => b.chapterNumber - a.chapterNumber)
+        .find(c => {
+          const out = project.outline.find(o => o.chapterNumber === c.chapterNumber);
+          return out?.pov && isSamePovCharacter(currentOutline.pov, out.pov, project.characters);
+        });
+
+      if (priorDraftedSamePov) {
+        const sameOut = project.outline.find(o => o.chapterNumber === priorDraftedSamePov.chapterNumber);
+        samePovChapter = {
+          chapterNumber: priorDraftedSamePov.chapterNumber,
+          title: sameOut?.title,
+          content: priorDraftedSamePov.content,
+        };
+      }
+    }
+
+    return {
+      title: prevOutline?.title,
+      summary: prevOutline?.summary,
+      content: prevChapter?.content,
+      pov: prevOutline?.pov,
+      samePovChapter,
+    };
+  };
+
   const handleGenerateBeats = async (chapNum: number) => {
     setBeatDraftingChapter(chapNum);
     setShowBeatModal(true);
@@ -364,17 +511,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     try {
       const endpointURL = state.settings.draftingProvider === 'local' ? state.settings.apiUrl : '/api';
       const guardrails = effectiveGuardrails;
-
-      let previousChapterData = undefined;
-      if (chapNum > 1) {
-        const prevOutline = project.outline.find(o => o.chapterNumber === chapNum - 1);
-        const prevChapter = project.chapters.find(c => c.chapterNumber === chapNum - 1);
-        previousChapterData = {
-          title: prevOutline?.title,
-          summary: prevOutline?.summary,
-          content: prevChapter?.content
-        };
-      }
+      const previousChapterData = buildPreviousChapterContext(chapNum);
 
       const result = await generateChapterBeats(
         endpointURL,
@@ -440,17 +577,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
       // We explicitly pass undefined for existingContent so the model generates a fresh chapter 
       // instead of attempting to rewrite the existing one.
       const existingContent = undefined;
-
-      let previousChapterData = undefined;
-      if (chapNum > 1) {
-        const prevOutline = project.outline.find(o => o.chapterNumber === chapNum - 1);
-        const prevChapter = project.chapters.find(c => c.chapterNumber === chapNum - 1);
-        previousChapterData = {
-          title: prevOutline?.title,
-          summary: prevOutline?.summary,
-          content: prevChapter?.content
-        };
-      }
+      const previousChapterData = buildPreviousChapterContext(chapNum);
 
       const result = await generateChapter(
         endpointURL,
@@ -542,6 +669,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         });
 
       const currentChapter = project.chapters.find(c => c.chapterNumber === selectedChapter);
+      const currentOutline = project.outline.find(o => o.chapterNumber === selectedChapter);
 
       const result = await generateInlineEdit(
         endpointURL,
@@ -558,7 +686,9 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
         project.storySoFar,
         draftingApiKey,
         effectiveGuardrails,
-        effectiveSampleProse
+        effectiveSampleProse,
+        currentOutline?.pov,
+        project.povType || 'Third Person Limited'
       );
 
       return result;
@@ -788,6 +918,8 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
             onGenerateSynopsis={handleGenerateSynopsis}
             onGenerateCharacters={handleGenerateCharacters}
             onGenerateCharactersFromBible={handleGenerateCharactersFromBible}
+            onGenerateCharacterVoice={handleGenerateCharacterVoice}
+            onExtractCharacterVoiceFromChapter={handleExtractCharacterVoiceFromChapter}
             onGenerateOutline={handleGenerateOutline}
             onContinueOutline={handleContinueOutline}
             onAddManualChapter={handleAddManualChapter}
@@ -871,6 +1003,14 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
                               updateProject(project.id, { outline: newOutline });
                             }}
                           />
+                          {outDef?.pov?.trim() && (
+                            <span
+                              className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200/70 rounded px-2 py-0.5 shrink-0 select-none"
+                              title="Active POV Narrator for this chapter"
+                            >
+                              POV: {outDef.pov.trim()}
+                            </span>
+                          )}
                           {data?.content && (
                             <span className="text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200 rounded px-2 py-0.5 shrink-0 select-none">
                               {data.content.trim() ? data.content.trim().split(/\s+/).length.toLocaleString() : 0} words

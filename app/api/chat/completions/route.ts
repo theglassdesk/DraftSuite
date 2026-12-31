@@ -238,12 +238,44 @@ export async function POST(req: NextRequest) {
         ...(clientKey ? { 'x-api-key': clientKey } : {}),
       };
 
-      const buildLocalPayload = (includeReasoningNone: boolean): Record<string, any> => ({
+      const isLikelyOllama =
+        cleanUrl.includes(':11434') ||
+        cleanUrl.includes('/api/chat') ||
+        cleanUrl.includes('/api/generate');
+
+      const ollamaNativeChatEndpoint = (() => {
+        const base = cleanUrl
+          .replace(/\/v1\/chat\/completions$/i, '')
+          .replace(/\/chat\/completions$/i, '')
+          .replace(/\/api\/chat$/i, '')
+          .replace(/\/v1$/i, '');
+        return `${base}/api/chat`;
+      })();
+
+      const buildOllamaNativePayload = (disableThinking: boolean): Record<string, any> => ({
+        model: (model === 'local-model' || !model) ? undefined : model,
+        messages,
+        stream: true,
+        ...(disableThinking ? { think: false } : {}),
+        options: {
+          temperature,
+          ...(max_tokens ? { num_predict: max_tokens } : {}),
+        },
+      });
+
+      const buildLocalPayload = (thinkingMode: 'full' | 'reasoning_only' | 'none'): Record<string, any> => ({
         model: (model === 'local-model' || !model) ? undefined : model,
         messages,
         temperature,
         ...(max_tokens ? { max_tokens } : {}),
-        ...(includeReasoningNone ? { reasoning_effort: 'none' } : {}),
+        ...(thinkingMode === 'full'
+          ? {
+              reasoning_effort: 'none',
+              chat_template_kwargs: { enable_thinking: false },
+            }
+          : thinkingMode === 'reasoning_only'
+          ? { reasoning_effort: 'none' }
+          : {}),
         // Always stream internally from the local server so headers arrive as soon as
         // prompt evaluation completes instead of buffering the entire generation.
         stream: true,
@@ -296,21 +328,71 @@ export async function POST(req: NextRequest) {
 
       const openLocalStream = async (signal: AbortSignal): Promise<LocalHttpResponse> => {
         const tryDisableThinking = Boolean(disableLocalThinking);
-        let res = await postLocalJson(endpoint, localHeaders, buildLocalPayload(tryDisableThinking), signal);
 
-        // If a strict local server rejects reasoning_effort with HTTP 400, retry once without it
+        // For Ollama with Skip Thinking enabled, call Ollama's native /api/chat with `think: false`
+        // directly so Qwen 3 / Qwen 3.5 / DeepSeek-R1 reliably skip chain-of-thought across all Ollama versions.
+        if (tryDisableThinking && isLikelyOllama) {
+          const ollamaRes = await postLocalJson(
+            ollamaNativeChatEndpoint,
+            localHeaders,
+            buildOllamaNativePayload(true),
+            signal
+          );
+          if (ollamaRes.statusCode >= 200 && ollamaRes.statusCode < 300) {
+            return ollamaRes;
+          }
+          // If this wasn't Ollama or /api/chat rejected `think`, drain and fall back to /v1/chat/completions
+          const ollamaErrText = await readNodeStreamText(ollamaRes.stream);
+          console.warn(
+            `[Local Inference] Ollama native /api/chat (${ollamaRes.statusCode}) fell back to OpenAI endpoint:`,
+            ollamaErrText.slice(0, 200)
+          );
+        }
+
+        let res = await postLocalJson(
+          endpoint,
+          localHeaders,
+          buildLocalPayload(tryDisableThinking ? 'full' : 'none'),
+          signal
+        );
+
+        // If a strict local server rejects chat_template_kwargs or reasoning_effort with HTTP 400, step down gracefully
         if (res.statusCode === 400 && tryDisableThinking) {
           const errText = await readNodeStreamText(res.stream);
           const lower = errText.toLowerCase();
           if (
+            lower.includes('chat_template_kwargs') ||
             lower.includes('reasoning_effort') ||
             lower.includes('unknown') ||
             lower.includes('unsupported') ||
             lower.includes('invalid') ||
             lower.includes('extra_forbidden')
           ) {
-            console.warn('[Local Inference] Server rejected reasoning_effort; retrying without it.');
-            res = await postLocalJson(endpoint, localHeaders, buildLocalPayload(false), signal);
+            console.warn('[Local Inference] Server rejected full thinking-off fields; retrying with reasoning_effort only.');
+            res = await postLocalJson(endpoint, localHeaders, buildLocalPayload('reasoning_only'), signal);
+            if (res.statusCode === 400) {
+              const errText2 = await readNodeStreamText(res.stream);
+              const lower2 = errText2.toLowerCase();
+              if (
+                lower2.includes('reasoning_effort') ||
+                lower2.includes('unknown') ||
+                lower2.includes('unsupported') ||
+                lower2.includes('invalid') ||
+                lower2.includes('extra_forbidden')
+              ) {
+                console.warn('[Local Inference] Server rejected reasoning_effort; retrying without thinking flags.');
+                res = await postLocalJson(endpoint, localHeaders, buildLocalPayload('none'), signal);
+              } else {
+                let parsedErr = errText2;
+                try {
+                  const jsonErr = JSON.parse(errText2);
+                  if (jsonErr.error) {
+                    parsedErr = typeof jsonErr.error === 'string' ? jsonErr.error : JSON.stringify(jsonErr.error);
+                  }
+                } catch {}
+                throw new Error(`Local model server error (400): ${parsedErr}`);
+              }
+            }
           } else {
             let parsedErr = errText;
             try {
@@ -371,26 +453,35 @@ export async function POST(req: NextRequest) {
           if (!line || line.startsWith(':')) return;
           const payloadStr = line.startsWith('data:') ? line.slice(5).trim() : line;
           if (!payloadStr || payloadStr === '[DONE]') return;
+          let parsed: any;
           try {
-            const parsed = JSON.parse(payloadStr);
-            const deltaObj = parsed?.choices?.[0]?.delta;
-            const textDelta = deltaObj?.content ?? parsed?.message?.content;
-            const thinkingDelta =
-              deltaObj?.reasoning ??
-              deltaObj?.thinking ??
-              deltaObj?.reasoning_content ??
-              parsed?.message?.thinking ??
-              parsed?.message?.reasoning;
-
-            if (textDelta) {
-              content += textDelta;
-              onDelta(textDelta);
-            } else if (thinkingDelta) {
-              reasoning += thinkingDelta;
-              onThinking?.();
-            }
+            parsed = JSON.parse(payloadStr);
           } catch {
             // ignore partial/non-JSON lines
+            return;
+          }
+          if (parsed?.error) {
+            const errDetail =
+              typeof parsed.error === 'string'
+                ? parsed.error
+                : parsed.error.message || JSON.stringify(parsed.error);
+            throw new Error(`Local model server error: ${errDetail}`);
+          }
+          const deltaObj = parsed?.choices?.[0]?.delta;
+          const textDelta = deltaObj?.content ?? parsed?.message?.content;
+          const thinkingDelta =
+            deltaObj?.reasoning ??
+            deltaObj?.thinking ??
+            deltaObj?.reasoning_content ??
+            parsed?.message?.thinking ??
+            parsed?.message?.reasoning;
+
+          if (textDelta) {
+            content += textDelta;
+            onDelta(textDelta);
+          } else if (thinkingDelta) {
+            reasoning += thinkingDelta;
+            onThinking?.();
           }
         };
 

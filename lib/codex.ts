@@ -26,6 +26,11 @@ export interface CodexCharacterExport {
   want?: string;
   need?: string;
   lie?: string;
+  sentenceCadence?: string;
+  internalMonologue?: string;
+  humorStyle?: string;
+  wordChoice?: string;
+  voiceSample?: string;
 }
 
 export interface CodexChapterOutlineExport {
@@ -148,6 +153,11 @@ export function buildCodexJson(project: NovelProject, series?: SeriesProject): B
     if (nonEmpty(c.want)) entry.want = c.want;
     if (nonEmpty(c.need)) entry.need = c.need;
     if (nonEmpty(c.lie)) entry.lie = c.lie;
+    if (nonEmpty(c.sentenceCadence)) entry.sentenceCadence = c.sentenceCadence;
+    if (nonEmpty(c.internalMonologue)) entry.internalMonologue = c.internalMonologue;
+    if (nonEmpty(c.humorStyle)) entry.humorStyle = c.humorStyle;
+    if (nonEmpty(c.wordChoice)) entry.wordChoice = c.wordChoice;
+    if (nonEmpty(c.voiceSample)) entry.voiceSample = c.voiceSample;
     if (Object.keys(entry).length > 0) {
       cast.push(entry);
     }
@@ -206,6 +216,11 @@ const CHARACTER_FIELDS: Array<{ key: keyof CodexCharacterExport; label: string }
   { key: 'want', label: 'The Want (External Goal)' },
   { key: 'need', label: 'The Need (Internal Growth)' },
   { key: 'lie', label: 'The Lie' },
+  { key: 'sentenceCadence', label: 'Sentence Cadence' },
+  { key: 'internalMonologue', label: 'Internal Monologue & Lens' },
+  { key: 'humorStyle', label: 'Humor Style' },
+  { key: 'wordChoice', label: 'Word Choice & Taboos' },
+  { key: 'voiceSample', label: 'Character Voice Sample' },
 ];
 
 export function formatCodexMarkdown(project: NovelProject, series?: SeriesProject): string {
@@ -703,6 +718,11 @@ export function parseBookCodexJson(raw: string): ParsedCodexResult {
         want: asString(c.want),
         need: asString(c.need),
         lie: asString(c.lie),
+        sentenceCadence: asString(c.sentenceCadence),
+        internalMonologue: asString(c.internalMonologue),
+        humorStyle: asString(c.humorStyle),
+        wordChoice: asString(c.wordChoice),
+        voiceSample: asString(c.voiceSample),
       }));
     if (characters.length > 0) {
       updates.characters = characters;

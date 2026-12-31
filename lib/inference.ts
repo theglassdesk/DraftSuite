@@ -445,35 +445,239 @@ function findPovCharacter(povName?: string, characters?: any[]): any | undefined
   });
 }
 
-function buildActivePovVoiceBlock(povName?: string, characters?: any[], previousPovName?: string): string {
+export function findActivePovCharacter(povName?: string, characters?: any[]): any | undefined {
+  return findPovCharacter(povName, characters);
+}
+
+export function isSamePovCharacter(povA?: string, povB?: string, characters?: any[]): boolean {
+  const a = (povA || '').trim().toLowerCase();
+  const b = (povB || '').trim().toLowerCase();
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  const charA = findPovCharacter(povA, characters);
+  const charB = findPovCharacter(povB, characters);
+  if (charA && charB) {
+    if (charA.id && charB.id) return charA.id === charB.id;
+    return String(charA.name || '').trim().toLowerCase() === String(charB.name || '').trim().toLowerCase();
+  }
+  return a.split(/\s+/)[0] === b.split(/\s+/)[0];
+}
+
+export function hasCharacterVoiceGuide(char: any): boolean {
+  if (!char || typeof char !== 'object') return false;
+  return Boolean(
+    char.sentenceCadence?.trim() ||
+      char.internalMonologue?.trim() ||
+      char.humorStyle?.trim() ||
+      char.wordChoice?.trim() ||
+      char.voiceSample?.trim()
+  );
+}
+
+function summarizeCharacterVoiceInline(char: any): string {
+  const parts: string[] = [];
+  if (char.sentenceCadence?.trim()) parts.push(`Cadence: ${char.sentenceCadence.trim()}`);
+  if (char.internalMonologue?.trim()) parts.push(`Internal Lens: ${char.internalMonologue.trim()}`);
+  if (char.humorStyle?.trim()) parts.push(`Humor: ${char.humorStyle.trim()}`);
+  if (char.wordChoice?.trim()) parts.push(`Word Choice & Taboos: ${char.wordChoice.trim()}`);
+  if (parts.length === 0 && char.distinctFeatures?.trim()) {
+    parts.push(`Mannerisms: ${char.distinctFeatures.trim()}`);
+  }
+  return parts.join(' | ');
+}
+
+function findContrastFoilCharacters(
+  activePovChar: any,
+  characters?: any[],
+  previousPovName?: string,
+  outline?: any[]
+): any[] {
+  if (!activePovChar || !characters || characters.length <= 1) return [];
+
+  const foils: any[] = [];
+  const seen = new Set<string>();
+  const activeKey = (activePovChar.id || activePovChar.name || '').toString().toLowerCase();
+  seen.add(activeKey);
+
+  const pushIfNew = (candidate: any) => {
+    if (!candidate) return;
+    const key = (candidate.id || candidate.name || '').toString().toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    foils.push(candidate);
+  };
+
+  if (previousPovName?.trim()) {
+    pushIfNew(findPovCharacter(previousPovName, characters));
+  }
+
+  if (Array.isArray(outline)) {
+    for (const ch of outline) {
+      if (ch?.pov?.trim()) {
+        pushIfNew(findPovCharacter(ch.pov, characters));
+      }
+      if (foils.length >= 2) break;
+    }
+  }
+
+  if (foils.length === 0) {
+    for (const c of characters) {
+      if (/protagonist|love interest|lead|co-lead|main/i.test(c?.role || '')) {
+        pushIfNew(c);
+      }
+      if (foils.length >= 2) break;
+    }
+  }
+
+  return foils.slice(0, 2);
+}
+
+function buildActivePovVoiceBlock(
+  povName?: string,
+  characters?: any[],
+  previousPovName?: string,
+  povType?: string,
+  outline?: any[]
+): string {
   const povChar = findPovCharacter(povName, characters);
-  if (!povChar) return '';
+  if (!povChar) {
+    if (!povName?.trim()) return '';
+    let fallback = `--- ACTIVE POV CHARACTER VOICE ANCHOR ---\n`;
+    fallback += `Active POV Narrator: ${povName.trim()}${povType ? ` (${povType})` : ''}\n`;
+    fallback += `Every line of narration, internal monologue, sensory filtering, humor, and word choice MUST belong unmistakably to ${povName.trim()}.\n`;
+    if (previousPovName?.trim() && !isSamePovCharacter(povName, previousPovName, characters)) {
+      fallback += `- POV SWITCH ALERT: The previous chapter was narrated by ${previousPovName.trim()}. Do NOT carry over ${previousPovName.trim()}'s sentence rhythm, humor, or internal monologue habits.\n`;
+    }
+    return `${fallback}\n`;
+  }
 
-  const lines: string[] = [];
-  lines.push(`Active POV Character: ${povChar.name}${povChar.role ? ` (${povChar.role})` : ''}`);
-  if (povChar.identity) lines.push(`Identity & Background: ${povChar.identity}`);
-  if (povChar.description) lines.push(`Overview: ${povChar.description}`);
-  if (povChar.distinctFeatures) lines.push(`Voice, Cadence & Mannerisms: ${povChar.distinctFeatures}`);
-  if (povChar.coreValues) lines.push(`Core Values: ${povChar.coreValues}`);
-  if (povChar.flaws) lines.push(`Flaws & Blind Spots: ${povChar.flaws}`);
-  if (povChar.fears) lines.push(`Deepest Fears: ${povChar.fears}`);
-  if (povChar.want) lines.push(`Want (External Goal): ${povChar.want}`);
-  if (povChar.need) lines.push(`Need (Internal Growth): ${povChar.need}`);
-  if (povChar.lie) lines.push(`The Lie They Believe: ${povChar.lie}`);
+  const psychLines: string[] = [];
+  psychLines.push(`Active POV Character: ${povChar.name}${povChar.role ? ` (${povChar.role})` : ''}`);
+  if (povChar.identity?.trim()) psychLines.push(`Identity & Background: ${povChar.identity.trim()}`);
+  if (povChar.description?.trim()) psychLines.push(`Overview: ${povChar.description.trim()}`);
+  if (povChar.distinctFeatures?.trim()) psychLines.push(`Physical Mannerisms & Traits: ${povChar.distinctFeatures.trim()}`);
+  if (povChar.coreValues?.trim()) psychLines.push(`Core Values: ${povChar.coreValues.trim()}`);
+  if (povChar.flaws?.trim()) psychLines.push(`Flaws & Blind Spots: ${povChar.flaws.trim()}`);
+  if (povChar.fears?.trim()) psychLines.push(`Deepest Fears: ${povChar.fears.trim()}`);
+  if (povChar.want?.trim()) psychLines.push(`Want (External Goal): ${povChar.want.trim()}`);
+  if (povChar.need?.trim()) psychLines.push(`Need (Internal Growth): ${povChar.need.trim()}`);
+  if (povChar.lie?.trim()) psychLines.push(`The Lie They Believe: ${povChar.lie.trim()}`);
 
-  let block = `--- ACTIVE POV CHARACTER VOICE ANCHOR ---\n`;
-  block += `Every line of narration, internal monologue, sensory filtering, and dialogue rhythm MUST be unmistakably filtered through ${povChar.name}'s distinct voice and psychology:\n\n`;
-  block += `${lines.join('\n')}\n\n`;
+  const voiceStyleLines: string[] = [];
+  if (povChar.sentenceCadence?.trim()) {
+    voiceStyleLines.push(`- Sentence Cadence & Rhythm: ${povChar.sentenceCadence.trim()}`);
+  }
+  if (povChar.internalMonologue?.trim()) {
+    voiceStyleLines.push(`- Internal Monologue & Perceptual Lens: ${povChar.internalMonologue.trim()}`);
+  }
+  if (povChar.humorStyle?.trim()) {
+    voiceStyleLines.push(`- Humor & Deflection Style: ${povChar.humorStyle.trim()}`);
+  }
+  if (povChar.wordChoice?.trim()) {
+    voiceStyleLines.push(`- Word Choice, Metaphors & Taboos: ${povChar.wordChoice.trim()}`);
+  }
+
+  let block = `--- LAYERED VOICE ARCHITECTURE (AUTHOR CRAFT + ACTIVE POV CHARACTER VOICE) ---\n`;
+  block += `LAYER 1 — AUTHOR / PEN NAME CRAFT BASELINE: Maintain the author's genre atmosphere, prose polish, scene pacing, sensory grounding density, dialogue-to-action ratio, and anti-slop guardrails so the book sounds written by the same author throughout.\n`;
+  block += `LAYER 2 — ACTIVE POV CHARACTER VOICE (${povChar.name.toUpperCase()} — OVERRIDES NARRATOR CADENCE & DICTION): You are writing${povType ? ` in ${povType}` : ''} strictly inside ${povChar.name}'s head. Every sentence's cadence, internal monologue, humor, metaphor domain, and word choice MUST obey ${povChar.name}'s Character Voice Style Guide below. Whenever generic phrasing or another narrator's style conflicts with ${povChar.name}'s voice guide, ${povChar.name}'s voice guide WINS.\n\n`;
+  block += `${psychLines.join('\n')}\n\n`;
+
+  if (voiceStyleLines.length > 0) {
+    block += `${povChar.name.toUpperCase()}'S CHARACTER VOICE STYLE GUIDE (MANDATORY):\n`;
+    block += `${voiceStyleLines.join('\n')}\n\n`;
+  }
+
   block += `VOICE DISCIPLINE:\n`;
-  block += `- Filter what the narrator notices, ignores, and how they interpret other people strictly through ${povChar.name}'s background, values, flaws, and emotional defenses.\n`;
-  block += `- Match ${povChar.name}'s natural speech rhythm, vocabulary, and level of emotional guardedness or openness.\n`;
+  block += `- Filter what the narrator notices first, ignores, and misinterprets strictly through ${povChar.name}'s occupation, background, values, flaws, and emotional defenses.\n`;
+  block += `- Obey ${povChar.name}'s exact sentence cadence, humor habits, contraction/slang register, and taboo words in BOTH internal narration and ${povChar.name}'s spoken dialogue.\n`;
 
-  if (previousPovName && previousPovName.trim() !== '' && previousPovName.trim().toLowerCase() !== povChar.name.trim().toLowerCase()) {
-    block += `- POV SWITCH ALERT: The previous chapter was narrated by ${previousPovName}. Do NOT carry over ${previousPovName}'s voice, humor style, sentence rhythm, or internal monologue habits into this chapter. The shift into ${povChar.name}'s head must feel immediately distinct.\n`;
+  const foils = findContrastFoilCharacters(povChar, characters, previousPovName, outline);
+  const switchedFromPrev =
+    previousPovName &&
+    previousPovName.trim() !== '' &&
+    !isSamePovCharacter(povChar.name, previousPovName, characters);
+
+  if (switchedFromPrev) {
+    block += `- POV SWITCH ALERT: The previous chapter was narrated by ${previousPovName}. Do NOT carry over ${previousPovName}'s voice, humor style, sentence rhythm, or internal monologue habits into this chapter. The shift into ${povChar.name}'s head must feel immediately unmistakable from sentence one.\n`;
+  }
+
+  for (const foil of foils) {
+    const foilSummary = summarizeCharacterVoiceInline(foil);
+    if (foilSummary) {
+      block += `- CONTRASTIVE VOICE FOIL (YOU ARE ${povChar.name.toUpperCase()}, NOT ${foil.name.toUpperCase()}): ${foil.name}'s voice uses [${foilSummary}]. NEVER let ${foil.name}'s cadence, humor, internal processing, or vocabulary bleed into ${povChar.name}'s narration. Cover-the-header test: a reader opening to any random paragraph MUST know immediately this is ${povChar.name} and not ${foil.name}.\n`;
+    } else {
+      block += `- CONTRASTIVE VOICE FOIL: Keep ${povChar.name}'s sentence lengths, internal monologue, humor, and word choice sharply distinct from ${foil.name}.\n`;
+    }
   }
 
   block += `\n`;
   return block;
+}
+
+function buildCompactCastProfilesBlock(
+  characters?: any[],
+  activePovChar?: any,
+  compactForBeats = false
+): string {
+  if (!characters || characters.length === 0) return '';
+  const activeId = activePovChar?.id;
+  const activeName = (activePovChar?.name || '').trim().toLowerCase();
+
+  const lines: string[] = [];
+  for (const c of characters) {
+    if (!c?.name?.trim()) continue;
+    // Active POV character is already detailed in the Active POV Anchor block
+    if ((activeId && c.id === activeId) || (activeName && c.name.trim().toLowerCase() === activeName)) {
+      continue;
+    }
+
+    const parts: string[] = [];
+    if (c.description?.trim()) parts.push(c.description.trim());
+    if (c.identity?.trim()) parts.push(`Identity: ${c.identity.trim()}`);
+    if (!compactForBeats && c.physicalDescription?.trim()) parts.push(`Appearance: ${c.physicalDescription.trim()}`);
+    if (!compactForBeats && c.distinctFeatures?.trim()) parts.push(`Traits: ${c.distinctFeatures.trim()}`);
+    if (c.want?.trim()) parts.push(`Want: ${c.want.trim()}`);
+    if (!compactForBeats && c.flaws?.trim()) parts.push(`Flaws: ${c.flaws.trim()}`);
+    if (!compactForBeats && c.lie?.trim()) parts.push(`Lie: ${c.lie.trim()}`);
+
+    const roleTag = c.role?.trim() ? ` (${c.role.trim()})` : '';
+    lines.push(`- ${c.name.trim()}${roleTag}${parts.length > 0 ? `: ${parts.join(' | ')}` : ''}`);
+  }
+
+  if (lines.length === 0) return '';
+  return `\n--- SUPPORTING & OTHER CAST PROFILES ---\n${lines.join('\n')}\n\n`;
+}
+
+function buildCastDialogueVoicesBlock(characters?: any[], activePovChar?: any, includeShortSamples = true): string {
+  if (!characters || characters.length === 0) return '';
+  const activeId = activePovChar?.id;
+  const activeName = (activePovChar?.name || '').trim().toLowerCase();
+
+  const otherVoiceCards: string[] = [];
+  for (const c of characters) {
+    if (!c?.name?.trim()) continue;
+    if ((activeId && c.id === activeId) || (activeName && c.name.trim().toLowerCase() === activeName)) {
+      continue;
+    }
+    const voiceSummary = summarizeCharacterVoiceInline(c);
+    const shortSample =
+      includeShortSamples && c.voiceSample?.trim() && c.voiceSample.trim().split(/\s+/).length <= 85
+        ? ` | Sample: "${c.voiceSample.trim().replace(/\s+/g, ' ')}"`
+        : '';
+    if (!voiceSummary && !shortSample) continue;
+    const roleTag = c.role?.trim() ? ` (${c.role.trim()})` : '';
+    otherVoiceCards.push(`- ${c.name.trim()}${roleTag}: ${voiceSummary || 'Distinct spoken voice'}${shortSample}`);
+  }
+
+  if (otherVoiceCards.length === 0) return '';
+
+  const narratorLabel = activePovChar?.name?.trim() || 'the active POV narrator';
+  return (
+    `--- ON-STAGE SPOKEN DIALOGUE VOICES (NON-POV CHARACTERS) ---\n` +
+    `Even though ${narratorLabel} is narrating this chapter, whenever another character speaks out loud in dialogue, their spoken lines MUST match THEIR OWN voice guide below—never flatten other speakers to sound like ${narratorLabel}:\n` +
+    `${otherVoiceCards.join('\n')}\n\n`
+  );
 }
 
 /**
@@ -492,29 +696,106 @@ function trimTrailingWords(text: string, maxWords: number): { excerpt: string; w
   };
 }
 
+function buildLayeredStyleReferenceBlock(options: {
+  authorSampleProse?: string;
+  povChar?: any;
+  samePovChapter?: { chapterNumber: number; title?: string; content: string };
+  isLocal?: boolean;
+}): string {
+  const { authorSampleProse, povChar, samePovChapter, isLocal } = options;
+  const hasAuthorSample = Boolean(authorSampleProse && authorSampleProse.trim() !== '');
+  const charSample = povChar?.voiceSample?.trim() || '';
+  const hasCharSample = Boolean(charSample);
+  const hasCharVoiceRules = hasCharacterVoiceGuide(povChar);
+  const hasSamePovExcerpt = Boolean(samePovChapter?.content?.trim());
+
+  let section = '';
+
+  if (hasAuthorSample) {
+    if (hasCharSample || hasCharVoiceRules || hasSamePovExcerpt) {
+      const authorSampleText = isLocal && (hasCharSample || hasSamePovExcerpt)
+        ? authorSampleProse!.trim().split(/\s+/).slice(0, 240).join(' ')
+        : authorSampleProse!.trim();
+      section +=
+        `--- AUTHOR / PEN NAME CRAFT REFERENCE (PACING, SENSORY DENSITY & POLISH ONLY) ---\n` +
+        `Use the passage below strictly as the baseline for this pen name's prose quality, scene grounding, dialogue-to-action balance, and genre atmosphere. ` +
+        `Do NOT copy its narrator's personality, sentence cadence, humor, or word choice where they differ from ${povChar?.name || 'the active POV character'}'s Character Voice Guide:\n\n` +
+        `${authorSampleText}\n\n---------------------------------------\n\n`;
+    } else {
+      section +=
+        `--- STYLE REFERENCE (SAMPLE PROSE) ---\n` +
+        `You MUST write this chapter to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n` +
+        `${authorSampleProse!.trim()}\n\n---------------------------------------\n\n`;
+    }
+  }
+
+  if (hasCharSample && povChar?.name) {
+    section +=
+      `--- ACTIVE POV CHARACTER VOICE CALIBRATION (${povChar.name.toUpperCase()} — PRIMARY NARRATOR VOICE TARGET) ---\n` +
+      `You MUST match ${povChar.name}'s exact sentence cadence, internal monologue style, humor, and word choice demonstrated in ${povChar.name}'s character calibration sample below:\n\n` +
+      `${charSample}\n\n---------------------------------------\n\n`;
+  }
+
+  if (hasSamePovExcerpt && povChar?.name) {
+    const words = samePovChapter!.content.trim().split(/\s+/);
+    const maxExcerptWords = isLocal ? 300 : 450;
+    const sameExcerpt = words.length > maxExcerptWords ? words.slice(-maxExcerptWords).join(' ') : samePovChapter!.content.trim();
+    section +=
+      `--- ${povChar.name.toUpperCase()}'S PRIOR POV VOICE CONTINUITY (FROM CHAPTER ${samePovChapter!.chapterNumber}) ---\n` +
+      `Below is how ${povChar.name}'s narration sounded in their most recent chapter. Sustain THIS narrator's exact cadence, internal monologue, humor, and word choice:\n\n` +
+      `${sameExcerpt}\n\n---------------------------------------\n\n`;
+  }
+
+  return section;
+}
+
 /**
- * For local models, injects a few-shot user -> assistant calibration turn containing
- * sampleProse so the model treats the author's voice sample as its own prior output.
+ * For local models, injects a few-shot user -> assistant calibration turn.
+ * Prioritizes the active POV character's voiceSample (or same-POV chapter excerpt)
+ * so local models lock onto THIS character's cadence/lexicon rather than flattening dual POVs.
  */
 function buildVoicePrimedMessages(
   systemPrompt: string,
   userPrompt: string,
   sampleProse?: string,
-  provider?: string
+  provider?: string,
+  povChar?: any,
+  povType?: string,
+  samePovExcerpt?: string
 ): Message[] {
-  if (provider === 'local' && sampleProse && sampleProse.trim() !== '') {
-    return [
-      { role: 'system', content: systemPrompt },
-      {
-        role: 'user',
-        content: 'Write a short calibration passage demonstrating the exact author voice, sentence rhythm, vocabulary, dialogue cadence, and interiority defined in your instructions. Output prose only.'
-      },
-      {
-        role: 'assistant',
-        content: sampleProse.trim()
-      },
-      { role: 'user', content: userPrompt }
-    ];
+  if (provider === 'local') {
+    const charSample = povChar?.voiceSample?.trim() || samePovExcerpt?.trim() || '';
+    if (charSample && povChar?.name) {
+      return [
+        { role: 'system', content: systemPrompt },
+        {
+          role: 'user',
+          content: `Write a short calibration passage${povType ? ` in ${povType}` : ''} from ${povChar.name}'s perspective demonstrating ${povChar.name}'s exact sentence cadence, internal monologue, humor, and word choice within this author's genre style. Output prose only.`
+        },
+        {
+          role: 'assistant',
+          content: charSample
+        },
+        { role: 'user', content: userPrompt }
+      ];
+    }
+    if (sampleProse && sampleProse.trim() !== '') {
+      const povClause = povChar?.name
+        ? ` while filtering sentence cadence, internal monologue, humor, and word choice strictly through ${povChar.name}'s Character Voice Style Guide`
+        : '';
+      return [
+        { role: 'system', content: systemPrompt },
+        {
+          role: 'user',
+          content: `Write a short calibration passage demonstrating the author's prose craft, pacing, and sensory grounding${povClause}. Output prose only.`
+        },
+        {
+          role: 'assistant',
+          content: sampleProse.trim()
+        },
+        { role: 'user', content: userPrompt }
+      ];
+    }
   }
   return [
     { role: 'system', content: systemPrompt },
@@ -523,23 +804,65 @@ function buildVoicePrimedMessages(
 }
 
 /**
- * Recency-anchored closing instruction for local models so voice rules and
- * anti-slop constraints sit at the very end of the prompt right before generation.
+ * Recency-anchored closing instruction for BOTH cloud and local models so active
+ * character voice mechanics and anti-slop rules sit at the very end of the prompt.
  */
-function buildLocalFinalVoiceLock(
-  sampleProse?: string,
-  guardrails?: WritingGuardrails
-): string {
-  const hasSample = Boolean(sampleProse && sampleProse.trim());
+function buildFinalVoiceLock(options: {
+  sampleProse?: string;
+  guardrails?: WritingGuardrails;
+  povChar?: any;
+  povType?: string;
+  foilCharacters?: any[];
+}): string {
+  const { sampleProse, guardrails, povChar, povType, foilCharacters } = options;
+  const hasAuthorSample = Boolean(sampleProse && sampleProse.trim());
+  const hasCharVoice = hasCharacterVoiceGuide(povChar);
+  const hasCharSample = Boolean(povChar?.voiceSample?.trim());
   const hasAntiSlop = Boolean(guardrails?.antiSlop && guardrails.antiSlop.trim());
   const hasCraft = Boolean(guardrails?.craft && guardrails.craft.trim());
 
-  if (!hasSample && !hasAntiSlop && !hasCraft) return '';
+  if (!hasAuthorSample && !hasCharVoice && !povChar && !hasAntiSlop && !hasCraft) return '';
 
   const lines: string[] = ['\n\n--- FINAL VOICE LOCK (MANDATORY) ---'];
-  if (hasSample) {
-    lines.push('- Mirror the EXACT sentence rhythm, paragraph cadence, diction, emotional register, and interiority of your calibration passage above. Do NOT revert to generic AI fiction prose.');
+  if (povChar?.name) {
+    lines.push(
+      `- ACTIVE POV NARRATOR: ${povChar.name}${povType ? ` (${povType})` : ''}. Every line of narration and interiority MUST stay locked inside ${povChar.name}'s head.`
+    );
+    if (povChar.sentenceCadence?.trim()) {
+      lines.push(`- ${povChar.name.toUpperCase()} SENTENCE CADENCE: ${povChar.sentenceCadence.trim()}`);
+    }
+    if (povChar.internalMonologue?.trim()) {
+      lines.push(`- ${povChar.name.toUpperCase()} INTERNAL MONOLOGUE: ${povChar.internalMonologue.trim()}`);
+    }
+    if (povChar.humorStyle?.trim()) {
+      lines.push(`- ${povChar.name.toUpperCase()} HUMOR STYLE: ${povChar.humorStyle.trim()}`);
+    }
+    if (povChar.wordChoice?.trim()) {
+      lines.push(`- ${povChar.name.toUpperCase()} WORD CHOICE & TABOOS: ${povChar.wordChoice.trim()}`);
+    }
   }
+
+  if (hasCharSample && povChar?.name) {
+    lines.push(
+      `- Mirror ${povChar.name}'s exact cadence, internal processing, humor, and diction from ${povChar.name}'s voice calibration passage above while preserving the author's prose craft and pacing.`
+    );
+  } else if (hasAuthorSample) {
+    lines.push(
+      povChar?.name
+        ? `- Maintain the author's prose polish, pacing, and sensory grounding from the style reference above, while adapting cadence, humor, and word choice strictly to ${povChar.name}.`
+        : `- Mirror the exact sentence rhythm, paragraph cadence, diction, emotional register, and interiority of the calibration sample above. Do NOT revert to generic AI fiction prose.`
+    );
+  }
+
+  if (foilCharacters && foilCharacters.length > 0 && povChar?.name) {
+    const foilNames = foilCharacters.map(f => f?.name).filter(Boolean).join(' or ');
+    if (foilNames) {
+      lines.push(
+        `- CONTRAST CHECK: You are ${povChar.name} — NOT ${foilNames}. Never blend into ${foilNames}'s cadence, humor, or vocabulary, and keep other speakers' spoken dialogue true to their own voice cards.`
+      );
+    }
+  }
+
   if (hasAntiSlop) {
     lines.push(`- STRICTLY AVOID these banned words/clichés: ${guardrails!.antiSlop!.trim()}`);
   }
@@ -630,6 +953,14 @@ export async function generateTitle(
   return response.replace(/["']/g, '').trim();
 }
 
+export type CharacterVoiceGuideResult = {
+  sentenceCadence: string;
+  internalMonologue: string;
+  humorStyle: string;
+  wordChoice: string;
+  voiceSample: string;
+};
+
 export async function generateCharacters(
   apiUrl: string,
   model: string,
@@ -639,20 +970,33 @@ export async function generateCharacters(
   seriesContext?: SeriesContext,
   isFromBible?: boolean,
   apiKey?: string,
-  guardrails?: WritingGuardrails
+  guardrails?: WritingGuardrails,
+  povType?: string,
+  sampleProse?: string
 ) {
   const sourceType = isFromBible ? 'series bible (premise, lore, and world details)' : 'synopsis';
   const sourceLabel = isFromBible ? 'Series Bible' : 'Synopsis';
   const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails:');
+  const authorCraftSampleBlock =
+    sampleProse && sampleProse.trim() !== ''
+      ? `\n--- AUTHOR / PEN NAME CRAFT BASELINE (FOR VOICE SAMPLES) ---\nKeep the prose polish, genre atmosphere, and sensory grounding consistent with this author's style while making each character's cadence, internal monologue, humor, and word choice unmistakably distinct:\n${sampleProse.trim().split(/\s+/).slice(0, 220).join(' ')}\n------------------------------------------------------------\n`
+      : '';
+  const povSampleGuidance = povType
+    ? `Write lead characters' voiceSample in ${povType}.`
+    : `Write lead characters' voiceSample in deep POV (1st person or tight 3rd limited matching the genre).`;
+
   const messages: Message[] = [
     { role: 'system', content: systemPrompt },
     {
       role: 'user', content: `${guardrailsBlock}Based on the following ${sourceType}, create a list of EXACTLY 8 to 10 main and supporting characters.
 
-Since the source text might only mention a few characters by name, you MUST invent additional characters (such as rivals, associates, townspeople, or family members) to build out the story world and bring the total character count to between 8 and 10.${buildSeriesContextString(seriesContext)}
+Since the source text might only mention a few characters by name, you MUST invent additional characters (such as rivals, associates, townspeople, or family members) to build out the story world and bring the total character count to between 8 and 10.${buildSeriesContextString(seriesContext)}${authorCraftSampleBlock}
 
 ${sourceLabel}:
 ${synopsis}
+
+CRITICAL CHARACTER VOICE SEPARATION RULE:
+Every single character—both leads and supporting cast—MUST have a sharply distinct Character Voice Guide so no two characters sound alike. In particular, the Protagonist and Love Interest MUST be unmistakable vocal foils, contrasting in sentence length/cadence, internal monologue habits, humor style, and word choice/metaphor domain, while still sounding like they belong in a novel written by the same author.
 
 For each character, you must provide the following details:
 - name: The character's full name. (If a nickname is included, enclose it in single quotes, e.g. Tucker 'Bull' McAllister. NEVER use unescaped double quotes inside the JSON string).
@@ -660,17 +1004,22 @@ For each character, you must provide the following details:
 - description: A general 1-2 sentence summary of who they are.
 - identity: Core occupation, background, or social role.
 - physicalDescription: Age, height, hair, build, and overall style.
-- distinctFeatures: Distinct physical markers, scars, mannerisms, or voice traits.
+- distinctFeatures: Distinct physical markers, scars, or physical mannerisms.
 - coreValues: Guiding principles and what they stand for.
 - flaws: Main psychological or behavioral flaws.
 - fears: Deepest core fears or phobias.
 - want: The Want (External Goal - what they consciously strive for).
 - need: The Need (Internal Growth - what they must learn or accept to grow emotionally).
 - lie: The Lie (The false belief they hold about themselves or the world that holds them back).
+- sentenceCadence: Concrete sentence length, rhythm at rest vs. under stress, and speech tempo (e.g., clipped 5-10 word declaratives & fragments when cornered vs. quick, tumbling multi-clause sentences with self-interruptions). Avoid vague adjectives.
+- internalMonologue: How they process emotion internally, what details they notice first entering a room, and how their inner voice differs from their spoken mask.
+- humorStyle: Their specific brand of humor, banter, deadpan understatement, self-deprecation, or complete lack of humor.
+- wordChoice: Register, contractions, slang/profanity tier, occupational/life metaphor lens, verbal habits, and words/phrases they would NEVER say.
+- voiceSample: For Protagonist and Love Interest, an 80-120 word in-character prose snippet (${povSampleGuidance} Use single quotes for spoken dialogue inside JSON strings) showcasing internal monologue + 1-2 spoken lines. For Supporting/Antagonist characters, a 35-65 word snippet showing 2 signature spoken dialogue lines + a physical beat.
 
-Format your response EXACTLY as a JSON array of 8 to 10 objects with the exact keys: "name", "role", "description", "identity", "physicalDescription", "distinctFeatures", "coreValues", "flaws", "fears", "want", "need", "lie". Do not include Markdown blocks like \`\`\`json, just return the raw array.
+Format your response EXACTLY as a JSON array of 8 to 10 objects with the exact keys: "name", "role", "description", "identity", "physicalDescription", "distinctFeatures", "coreValues", "flaws", "fears", "want", "need", "lie", "sentenceCadence", "internalMonologue", "humorStyle", "wordChoice", "voiceSample". Do not include Markdown blocks like \`\`\`json, just return the raw array.
 
-IMPORTANT: Make sure all JSON strings are valid. If you need to write quotation marks inside any string value, use single quotes (e.g. 'Bull') instead of unescaped double quotes.` }
+IMPORTANT: Make sure all JSON strings are valid. If you need to write quotation marks inside any string value (including dialogue inside voiceSample), use single quotes (e.g. 'Let us go.') or properly escaped \\" quotes—never raw unescaped double quotes.` }
   ];
   const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
   try {
@@ -679,6 +1028,176 @@ IMPORTANT: Make sure all JSON strings are valid. If you need to write quotation 
     console.error("Characters JSON parse error:", response);
     throw new Error(`Failed to parse characters JSON. Raw model response:\n${response.substring(0, 500)}...`);
   }
+}
+
+export async function generateCharacterVoiceGuide(
+  apiUrl: string,
+  model: string,
+  systemPrompt: string,
+  character: any,
+  otherCharacters: any[],
+  synopsis: string,
+  povType?: string,
+  provider?: string,
+  seriesContext?: SeriesContext,
+  sampleProse?: string,
+  guardrails?: WritingGuardrails,
+  apiKey?: string
+): Promise<CharacterVoiceGuideResult> {
+  const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following author writing guardrails:');
+  const existingVoiceSummaries = (otherCharacters || [])
+    .filter(c => c && c.id !== character?.id && c.name?.trim())
+    .map(c => {
+      const summary = summarizeCharacterVoiceInline(c);
+      return summary ? `- ${c.name.trim()} (${c.role || 'Cast'}): ${summary}` : `- ${c.name.trim()} (${c.role || 'Cast'}): ${c.description || ''}`;
+    })
+    .filter(Boolean);
+
+  const contrastBlock =
+    existingVoiceSummaries.length > 0
+      ? `\n--- EXISTING CAST VOICES (YOU MUST CONTRAST AGAINST THESE) ---\nDesign ${character.name || 'this character'}'s voice so their sentence cadence, internal monologue, humor, and word choice are sharply distinct from the rest of the cast—especially other leads/POV characters:\n${existingVoiceSummaries.join('\n')}\n--------------------------------------------------------------\n`
+      : '';
+
+  const authorSampleBlock =
+    sampleProse && sampleProse.trim() !== ''
+      ? `\n--- AUTHOR / PEN NAME CRAFT BASELINE ---\nThe voiceSample you write MUST feel like THIS SAME AUTHOR / PEN NAME writing ${character.name || 'this character'} (matching the author's prose polish, sensory grounding, and genre tone, while giving ${character.name || 'this character'} their own unmistakable cadence, internal monologue, humor, and word choice):\n${sampleProse.trim().split(/\s+/).slice(0, 300).join(' ')}\n----------------------------------------\n`
+      : '';
+
+  const isLeadOrPov = /protagonist|love interest|lead|main|pov/i.test(character?.role || '');
+  const sampleLengthSpec = isLeadOrPov
+    ? `Write a vivid 130-190 word calibration scene snippet in ${povType || 'First Person (I/me)'} from ${character.name || 'this character'}'s POV combining internal monologue, sensory filtering, and 2 lines of spoken dialogue.`
+    : `Write a vivid 80-130 word calibration snippet showcasing ${character.name || 'this character'}'s spoken dialogue cadence, vocal mannerisms, humor, and attitude${povType ? ` (compatible with a ${povType} novel)` : ''}.`;
+
+  const userPrompt = `${guardrailsBlock}Create a concrete, mechanically enforceable Character Voice Style Guide and calibration prose sample for the character below.${buildSeriesContextString(seriesContext)}${contrastBlock}${authorSampleBlock}
+
+Novel Synopsis:
+${synopsis || '(Not provided yet)'}
+
+Target Character Profile:
+- Name: ${character?.name || 'Unnamed Character'}
+- Role: ${character?.role || 'Supporting'}
+- Overview: ${character?.description || ''}
+- Identity & Background: ${character?.identity || ''}
+- Physical & Distinct Features: ${[character?.physicalDescription, character?.distinctFeatures].filter(Boolean).join('; ')}
+- Core Values: ${character?.coreValues || ''}
+- Flaws & Fears: ${[character?.flaws, character?.fears].filter(Boolean).join('; ')}
+- Arc (Want / Need / Lie): ${[character?.want, character?.need, character?.lie].filter(Boolean).join(' | ')}
+
+Provide specific, concrete linguistic mechanics (NOT vague adjectives like "witty" or "brooding"):
+1. "sentenceCadence": Exact sentence length tendency, rhythm at rest vs. under emotional stress/anger/attraction, fragmentation, and speech tempo.
+2. "internalMonologue": How their mind processes emotion, what sensory or human details they clock FIRST entering a room, and the gap between what they think vs. what they say out loud.
+3. "humorStyle": Their exact brand of humor (e.g., deadpan understatement, rapid verbal deflection, dry observational irony, earnest literalism, zero humor) and when they use it.
+4. "wordChoice": Education/regional register, contraction habits, profanity/slang tier, metaphor domain (tied to their job/history), signature habits, and taboo words/phrases they would NEVER use.
+5. "voiceSample": ${sampleLengthSpec} Ensure dialogue quotes inside the JSON string are properly escaped (\\").
+
+Return ONLY a valid JSON object (no markdown fences, no commentary) with the exact keys:
+{
+  "sentenceCadence": "...",
+  "internalMonologue": "...",
+  "humorStyle": "...",
+  "wordChoice": "...",
+  "voiceSample": "..."
+}`;
+
+  const messages: Message[] = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userPrompt }
+  ];
+
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
+  let parsed: any;
+  try {
+    parsed = parseJSONWithRepair(response);
+  } catch {
+    throw new Error(`Failed to parse generated Character Voice Guide JSON. Raw response:\n${response.substring(0, 400)}...`);
+  }
+
+  return {
+    sentenceCadence: typeof parsed?.sentenceCadence === 'string' ? parsed.sentenceCadence.trim() : '',
+    internalMonologue: typeof parsed?.internalMonologue === 'string' ? parsed.internalMonologue.trim() : '',
+    humorStyle: typeof parsed?.humorStyle === 'string' ? parsed.humorStyle.trim() : '',
+    wordChoice: typeof parsed?.wordChoice === 'string' ? parsed.wordChoice.trim() : '',
+    voiceSample: typeof parsed?.voiceSample === 'string' ? parsed.voiceSample.trim() : '',
+  };
+}
+
+export async function extractCharacterVoiceFromChapter(
+  apiUrl: string,
+  model: string,
+  systemPrompt: string,
+  character: any,
+  chapterContent: string,
+  chapterNumber: number,
+  chapterTitle?: string,
+  chapterPov?: string,
+  povType?: string,
+  provider?: string,
+  apiKey?: string
+): Promise<CharacterVoiceGuideResult> {
+  const charName = character?.name?.trim() || 'Target Character';
+  const isChapterNarrator =
+    (chapterPov?.trim() && isSamePovCharacter(charName, chapterPov, [character])) ||
+    (!chapterPov?.trim() && /protagonist|love interest|lead|main/i.test(character?.role || ''));
+
+  const words = chapterContent.trim().split(/\s+/);
+  const maxWords = provider === 'local' ? 3800 : 8000;
+  const proseForAnalysis = words.length > maxWords ? words.slice(0, maxWords).join(' ') : chapterContent.trim();
+
+  const scopeInstruction = isChapterNarrator
+    ? `SCOPE: Chapter ${chapterNumber} IS narrated from ${charName}'s POV (${povType || 'Active POV'}). Analyze BOTH ${charName}'s narration/internal monologue AND ${charName}'s spoken dialogue across this chapter. Do NOT attribute other characters' spoken lines to ${charName}.
+For "voiceSample", extract a VERBATIM 130-210 word representative passage directly from the chapter prose (ideally showcasing both ${charName}'s internal narration and a line or two of ${charName}'s dialogue) so future chapters lock onto the exact prose voice established here.`
+    : `SCOPE WARNING: Chapter ${chapterNumber} is narrated by ${chapterPov?.trim() || 'another POV character'}, NOT ${charName}. Analyze ONLY ${charName}'s spoken dialogue lines, vocal rhythm, physical speech beats, humor, and word choices in this chapter—do NOT attribute the chapter narrator's internal monologue to ${charName}.
+For "voiceSample", extract or tightly stitch VERBATIM lines from the chapter (60-140 words) showcasing ${charName}'s actual spoken dialogue and vocal mannerisms.`;
+
+  const userPrompt = `You are a precision literary voice analyst. Reverse-engineer a concrete, reusable Character Voice Style Guide for "${charName}" (${character?.role || 'Character'}) from the drafted chapter below so future AI-drafted chapters sustain this EXACT character voice without drifting or blending.
+
+${scopeInstruction}
+
+Character Context:
+- Name: ${charName}
+- Role: ${character?.role || ''}
+- Identity/Overview: ${[character?.identity, character?.description].filter(Boolean).join(' — ')}
+
+--- SOURCE CHAPTER ${chapterNumber}${chapterTitle ? `: "${chapterTitle}"` : ''}${chapterPov ? ` (Chapter POV: ${chapterPov})` : ''} ---
+${proseForAnalysis}
+-------------------------------------------------------------------
+
+Extract concrete, mechanically enforceable rules (not vague praise):
+1. "sentenceCadence": Exact sentence length patterns, paragraph/clause rhythm at rest vs. under tension, fragment usage, and speech tempo observed in ${charName}'s prose/dialogue.
+2. "internalMonologue": ${isChapterNarrator ? `How ${charName} processes emotion internally, what sensory/human details they notice first, and the gap between internal thoughts and spoken words.` : `What ${charName}'s spoken subtext, deflections, and reactions reveal about how their inner mind operates and what they pay attention to.`}
+3. "humorStyle": ${charName}'s specific brand of humor, banter, dryness, sarcasm, warmth, or lack of humor observed in the chapter.
+4. "wordChoice": Specific diction register, contractions, slang/profanity level, metaphor domains, signature phrasing habits, and types of words ${charName} avoids.
+5. "voiceSample": The representative verbatim excerpt from the chapter (properly escape double quotes as \\" inside the JSON string).
+
+Return ONLY a valid JSON object (no markdown fences, no commentary) with the exact keys:
+{
+  "sentenceCadence": "...",
+  "internalMonologue": "...",
+  "humorStyle": "...",
+  "wordChoice": "...",
+  "voiceSample": "..."
+}`;
+
+  const messages: Message[] = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userPrompt }
+  ];
+
+  const response = await generateChatCompletion(apiUrl, model, messages, 0.3, undefined, provider, undefined, undefined, apiKey);
+  let parsed: any;
+  try {
+    parsed = parseJSONWithRepair(response);
+  } catch {
+    throw new Error(`Failed to parse extracted Character Voice Guide JSON. Raw response:\n${response.substring(0, 400)}...`);
+  }
+
+  return {
+    sentenceCadence: typeof parsed?.sentenceCadence === 'string' ? parsed.sentenceCadence.trim() : '',
+    internalMonologue: typeof parsed?.internalMonologue === 'string' ? parsed.internalMonologue.trim() : '',
+    humorStyle: typeof parsed?.humorStyle === 'string' ? parsed.humorStyle.trim() : '',
+    wordChoice: typeof parsed?.wordChoice === 'string' ? parsed.wordChoice.trim() : '',
+    voiceSample: typeof parsed?.voiceSample === 'string' ? parsed.voiceSample.trim() : '',
+  };
 }
 
 export async function generateOutline(
@@ -797,6 +1316,18 @@ Format your response EXACTLY as a JSON array of NEW chapter objects starting at 
   }
 }
 
+export type PreviousChapterContextData = {
+  title?: string;
+  summary?: string;
+  content?: string;
+  pov?: string;
+  samePovChapter?: {
+    chapterNumber: number;
+    title?: string;
+    content: string;
+  };
+};
+
 export async function generateChapterBeats(
   apiUrl: string,
   model: string,
@@ -808,7 +1339,7 @@ export async function generateChapterBeats(
   guardrails?: { craft: string; antiSlop: string; antiPatterns: string },
   povType?: string,
   characters?: any[],
-  previousChapterData?: { title?: string; summary?: string; content?: string },
+  previousChapterData?: PreviousChapterContextData,
   seriesContext?: SeriesContext,
   storySoFar?: string,
   sampleProse?: string,
@@ -819,6 +1350,7 @@ export async function generateChapterBeats(
   const chapterDef = outline.find(c => c.chapterNumber === chapterNumber);
   if (!chapterDef) throw new Error("Chapter not found in outline");
 
+  const activePovChar = findPovCharacter(chapterDef.pov, characters);
   let userPrompt = '';
   
   const seriesString = buildSeriesContextString(seriesContext);
@@ -832,31 +1364,43 @@ export async function generateChapterBeats(
 
   let povInstruction = '';
   if (povType && chapterDef.pov) {
-    povInstruction = `\nYou MUST write this chapter in ${povType} from the perspective of ${chapterDef.pov}. We only know what ${chapterDef.pov} knows, sees, and feels.\n\n`;
+    povInstruction = `\nYou MUST plan this chapter in ${povType} strictly from the perspective of ${chapterDef.pov}. We only know what ${chapterDef.pov} knows, sees, notices, and feels.\n\n`;
   } else if (povType) {
-    povInstruction = `\nYou MUST write this chapter in ${povType}.\n\n`;
+    povInstruction = `\nYou MUST plan this chapter in ${povType}.\n\n`;
   } else if (chapterDef.pov) {
-    povInstruction = `\nYou MUST write this chapter from the perspective of ${chapterDef.pov}. We only know what ${chapterDef.pov} knows, sees, and feels.\n\n`;
+    povInstruction = `\nYou MUST plan this chapter strictly from the perspective of ${chapterDef.pov}. We only know what ${chapterDef.pov} knows, sees, notices, and feels.\n\n`;
   }
 
   if (povInstruction) {
     userPrompt += `--- NARRATIVE PERSPECTIVE ---${povInstruction}`;
   }
 
+  const isLocal = provider === 'local';
   const prevChapterDef = outline.find(c => c.chapterNumber === chapterNumber - 1);
-  userPrompt += buildActivePovVoiceBlock(chapterDef.pov, characters, prevChapterDef?.pov);
-
-  if (characters && characters.length > 0) {
-    userPrompt += `\n--- CHARACTER PROFILES ---\n${JSON.stringify(characters, null, 2)}\n\n`;
+  const prevPovName = previousChapterData?.pov || prevChapterDef?.pov;
+  userPrompt += buildActivePovVoiceBlock(chapterDef.pov, characters, prevPovName, povType, outline);
+  if (!isLocal) {
+    userPrompt += buildCastDialogueVoicesBlock(characters, activePovChar, false);
   }
+  userPrompt += buildCompactCastProfilesBlock(characters, activePovChar, isLocal);
 
   if (previousChapterData) {
-    userPrompt += `--- PREVIOUS CHAPTER CONTEXT (For reference to avoid repetition) ---\n`;
-    if (previousChapterData.title) userPrompt += `Chapter ${chapterNumber - 1}: ${previousChapterData.title}\n`;
+    const isPovSwitch = Boolean(
+      chapterDef.pov?.trim() &&
+        prevPovName?.trim() &&
+        !isSamePovCharacter(chapterDef.pov, prevPovName, characters)
+    );
+    userPrompt += `--- PREVIOUS CHAPTER CONTEXT (For plot continuity & avoiding repetition) ---\n`;
+    if (previousChapterData.title) {
+      userPrompt += `Chapter ${chapterNumber - 1}: ${previousChapterData.title}${prevPovName ? ` (POV: ${prevPovName})` : ''}\n`;
+    }
     if (previousChapterData.summary) userPrompt += `Summary: ${previousChapterData.summary}\n`;
     if (previousChapterData.content) {
-      if (provider === 'local') {
-        const { excerpt } = trimTrailingWords(previousChapterData.content, 700);
+      if (isPovSwitch) {
+        const { excerpt } = trimTrailingWords(previousChapterData.content, 200);
+        userPrompt += `Final Scene Handoff (PLOT CONTINUITY ONLY — narrated by ${prevPovName}, NOT ${chapterDef.pov}; do NOT adopt ${prevPovName}'s voice or private unshared thoughts):\n${excerpt}\n`;
+      } else if (isLocal) {
+        const { excerpt } = trimTrailingWords(previousChapterData.content, 350);
         userPrompt += `Ending Excerpt:\n${excerpt}\n`;
       } else {
         userPrompt += `Content:\n${previousChapterData.content}\n`;
@@ -888,7 +1432,15 @@ export async function generateChapterBeats(
     userPrompt += `\n`;
   }
 
-  userPrompt += buildGuardrailsBlock(guardrails);
+  if (!isLocal) {
+    userPrompt += buildGuardrailsBlock(guardrails);
+  } else if (guardrails?.antiPatterns?.trim()) {
+    userPrompt += buildGuardrailsBlock({ craft: '', antiSlop: '', antiPatterns: guardrails.antiPatterns });
+  }
+
+  const povLensRule = activePovChar?.name
+    ? `4. Frame every beat through ${activePovChar.name}'s distinct perceptual lens, emotional defenses, and worldview (what ${activePovChar.name} specifically notices, misinterprets, jokes about, or fixates on).\n5. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`
+    : `4. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`;
 
   userPrompt += `--- BEAT PLANNING REQUEST ---\n` +
     `Generate a detailed, sequential numbered outline of 5 to 10 scene beats for Chapter ${chapterNumber}: "${chapterDef.title}".\n\n` +
@@ -898,14 +1450,20 @@ export async function generateChapterBeats(
     `1. Each beat should be 1-2 concrete, action-oriented sentences describing specifically what happens, who speaks, what is revealed, or how the scene environment shifts.\n` +
     `2. Stay strictly within this chapter's summary events. Do not advance plot events from future chapters.\n` +
     `3. Prioritize physical grounding, character interaction, and dramatic tension.\n` +
-    `4. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`;
+    povLensRule;
+
+  // For local beat planning, use a lean system prompt so prompt prefill stays fast on 16GB machines
+  const beatsSystemPrompt = isLocal
+    ? 'You are a concise fiction story planner. Output ONLY the numbered list of concrete scene beats requested, grounded in the active POV character and chapter summary. Never include preamble or meta-commentary.'
+    : systemPrompt;
 
   const messages: Message[] = [
-    { role: 'system', content: systemPrompt },
+    { role: 'system', content: beatsSystemPrompt },
     { role: 'user', content: userPrompt }
   ];
 
-  return generateChatCompletion(apiUrl, model, messages, 0.6, undefined, provider, undefined, undefined, apiKey, onChunk);
+  const beatsMaxTokens = isLocal ? 1200 : undefined;
+  return generateChatCompletion(apiUrl, model, messages, 0.6, beatsMaxTokens, provider, undefined, undefined, apiKey, onChunk);
 }
 
 export async function generateChapter(
@@ -920,7 +1478,7 @@ export async function generateChapter(
   existingContent?: string,
   povType?: string,
   characters?: any[],
-  previousChapterData?: { title?: string; summary?: string; content?: string },
+  previousChapterData?: PreviousChapterContextData,
   seriesContext?: SeriesContext,
   storySoFar?: string,
   sampleProse?: string,
@@ -938,6 +1496,16 @@ export async function generateChapter(
   const hasBeats = Boolean(approvedBeats && approvedBeats.trim() !== '');
   const parsedBeats = hasBeats ? parseBeatList(approvedBeats) : [];
   const shouldUseTwoPartLocalDraft = isLocal && (!existingContent || !existingContent.trim()) && parsedBeats.length >= 4;
+
+  const activePovChar = findPovCharacter(chapterDef.pov, characters);
+  const prevChapterDef = outline.find(c => c.chapterNumber === chapterNumber - 1);
+  const prevPovName = previousChapterData?.pov || prevChapterDef?.pov;
+  const foilCharacters = findContrastFoilCharacters(activePovChar, characters, prevPovName, outline);
+  const isPovSwitch = Boolean(
+    chapterDef.pov?.trim() &&
+      prevPovName?.trim() &&
+      !isSamePovCharacter(chapterDef.pov, prevPovName, characters)
+  );
 
   // Build shared static context prefix (used in single-pass or both halves of local 2-part drafting)
   let sharedContext = '';
@@ -964,20 +1532,27 @@ export async function generateChapter(
     sharedContext += `--- NARRATIVE PERSPECTIVE ---${povInstruction}`;
   }
 
-  const prevChapterDef = outline.find(c => c.chapterNumber === chapterNumber - 1);
-  sharedContext += buildActivePovVoiceBlock(chapterDef.pov, characters, prevChapterDef?.pov);
-
-  if (characters && characters.length > 0) {
-    sharedContext += `\n--- CHARACTER PROFILES ---\n${JSON.stringify(characters, null, 2)}\n\n`;
-  }
+  sharedContext += buildActivePovVoiceBlock(chapterDef.pov, characters, prevPovName, povType, outline);
+  sharedContext += buildCastDialogueVoicesBlock(characters, activePovChar, !isLocal);
+  sharedContext += buildCompactCastProfilesBlock(characters, activePovChar, false);
 
   let previousChapterSection = '';
   if (previousChapterData) {
-    previousChapterSection += `--- PREVIOUS CHAPTER CONTEXT (For reference to avoid repetition) ---\n`;
-    if (previousChapterData.title) previousChapterSection += `Chapter ${chapterNumber - 1}: ${previousChapterData.title}\n`;
+    previousChapterSection += `--- PREVIOUS CHAPTER CONTEXT (For plot continuity & avoiding repetition) ---\n`;
+    if (previousChapterData.title) {
+      previousChapterSection += `Chapter ${chapterNumber - 1}: ${previousChapterData.title}${prevPovName ? ` (Narrated by ${prevPovName})` : ''}\n`;
+    }
     if (previousChapterData.summary) previousChapterSection += `Summary: ${previousChapterData.summary}\n`;
     if (previousChapterData.content) {
-      if (isLocal) {
+      if (isPovSwitch) {
+        // Quarantine cross-POV prose so the other narrator's 1st-person/deep-POV cadence doesn't bleed into this chapter
+        const { excerpt } = trimTrailingWords(previousChapterData.content, 220);
+        previousChapterSection +=
+          `Scene Handoff Excerpt (PLOT CONTINUITY ONLY):\n` +
+          `<previous_chapter_different_pov narrator="${prevPovName}" warning="PLOT HANDOFF ONLY — WRITTEN IN ${prevPovName?.toUpperCase()}'S VOICE, NOT ${chapterDef.pov?.toUpperCase()}'S. DO NOT COPY ${prevPovName?.toUpperCase()}'S SENTENCE CADENCE, HUMOR, DICTION, OR INTERNAL VOICE">\n` +
+          `${excerpt}\n` +
+          `</previous_chapter_different_pov>\n`;
+      } else if (isLocal) {
         const { excerpt } = trimTrailingWords(previousChapterData.content, 700);
         previousChapterSection += `Ending Excerpt:\n${excerpt}\n`;
       } else {
@@ -1013,11 +1588,31 @@ export async function generateChapter(
 
   forwardAndRulesSection += buildGuardrailsBlock(guardrails, 'You MUST strictly adhere to the following rules while writing this chapter:');
 
-  if (sampleProse && sampleProse.trim() !== '') {
-    forwardAndRulesSection += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nYou MUST write this chapter to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
-  }
+  // Include samePovChapter excerpt when chapNum - 1 had a different POV or has no drafted prose yet
+  const samePovChapterForAnchor =
+    isPovSwitch || !previousChapterData?.content?.trim()
+      ? previousChapterData?.samePovChapter
+      : undefined;
 
-  const localVoiceLock = isLocal ? buildLocalFinalVoiceLock(sampleProse, guardrails) : '';
+  forwardAndRulesSection += buildLayeredStyleReferenceBlock({
+    authorSampleProse: sampleProse,
+    povChar: activePovChar,
+    samePovChapter: samePovChapterForAnchor,
+    isLocal,
+  });
+
+  const samePovPrimeExcerpt =
+    !activePovChar?.voiceSample?.trim() && previousChapterData?.samePovChapter?.content
+      ? previousChapterData.samePovChapter.content.trim().split(/\s+/).slice(-220).join(' ')
+      : undefined;
+
+  const finalVoiceLock = buildFinalVoiceLock({
+    sampleProse,
+    guardrails,
+    povChar: activePovChar,
+    povType,
+    foilCharacters,
+  });
   const chapterTemperature = isLocal ? 0.7 : 0.85;
 
   // Automatic 2-part beat drafting for local models so 7B–27B models sustain 2,500–3,500+ words
@@ -1040,9 +1635,17 @@ export async function generateChapter(
       `${part2Beats.join('\n')}\n\n` +
       `Write Part 1 of Chapter ${chapterNumber}: "${chapterDef.title}".\n` +
       `Overall Novel Synopsis: ${synopsis}\n` +
-      `Stop cleanly right after completing the final beat of Part 1, without writing a closing summary or jumping into Part 2.${localVoiceLock}`;
+      `Stop cleanly right after completing the final beat of Part 1, without writing a closing summary or jumping into Part 2.${finalVoiceLock}`;
 
-    const part1Messages = buildVoicePrimedMessages(systemPrompt, part1Prompt, sampleProse, provider);
+    const part1Messages = buildVoicePrimedMessages(
+      systemPrompt,
+      part1Prompt,
+      sampleProse,
+      provider,
+      activePovChar,
+      povType,
+      samePovPrimeExcerpt
+    );
     const part1Raw = await generateChatCompletion(
       apiUrl,
       model,
@@ -1072,9 +1675,17 @@ export async function generateChapter(
       `CONTINUATION RULES:\n` +
       `- Pick up seamlessly right after the last sentence of Part 1 with ZERO recap, ZERO repeated chapter title/heading, and ZERO meta-commentary.\n` +
       `- Do NOT re-write any events from Part 1, and do NOT cross into the Forward Boundary chapters.\n` +
-      `- Bring Chapter ${chapterNumber} to a grounded, resonant close after completing the final beat.${localVoiceLock}`;
+      `- Bring Chapter ${chapterNumber} to a grounded, resonant close after completing the final beat.${finalVoiceLock}`;
 
-    const part2Messages = buildVoicePrimedMessages(systemPrompt, part2Prompt, sampleProse, provider);
+    const part2Messages = buildVoicePrimedMessages(
+      systemPrompt,
+      part2Prompt,
+      sampleProse,
+      provider,
+      activePovChar,
+      povType,
+      samePovPrimeExcerpt
+    );
     const part2Raw = await generateChatCompletion(
       apiUrl,
       model,
@@ -1131,21 +1742,25 @@ export async function generateChapter(
     `Begin outputting the beat check immediately, then start the chapter content directly below it. Do not include any out-of-character AI pleasantries.`;
 
   if (existingContent && existingContent.trim() !== '') {
-    userPrompt += `Please rewrite the following chapter based on the rules, length policy, and content discipline above and the summary below.${beatCheckInstruction}\n\nWrite Chapter ${chapterNumber}: "${chapterDef.title}".\n\nChapter Summary: ${chapterDef.summary}\n\nOverall Novel Synopsis: ${synopsis}\n\n--- EXISTING CHAPTER DRAFT TO REWRITE ---\n${existingContent}${localVoiceLock}`;
+    userPrompt += `Please rewrite the following chapter based on the rules, length policy, and content discipline above and the summary below.${beatCheckInstruction}\n\nWrite Chapter ${chapterNumber}: "${chapterDef.title}".\n\nChapter Summary: ${chapterDef.summary}\n\nOverall Novel Synopsis: ${synopsis}\n\n--- EXISTING CHAPTER DRAFT TO REWRITE ---\n${existingContent}${finalVoiceLock}`;
   } else {
     userPrompt += `Write Chapter ${chapterNumber}: "${chapterDef.title}".\n\nChapter Summary: ${chapterDef.summary}\n\nOverall Novel Synopsis: ${synopsis}.${beatCheckInstruction}`;
-    if (hasBeats) {
-      if (localVoiceLock) {
-        userPrompt += localVoiceLock;
-      } else {
-        userPrompt += `\n\nEnsure the chapter is well-written, engaging, and flows naturally. Do not include any out-of-character AI pleasantries. Begin the text immediately.`;
-      }
-    } else if (localVoiceLock) {
-      userPrompt += localVoiceLock;
+    if (finalVoiceLock) {
+      userPrompt += finalVoiceLock;
+    } else if (hasBeats) {
+      userPrompt += `\n\nEnsure the chapter is well-written, engaging, and flows naturally. Do not include any out-of-character AI pleasantries. Begin the text immediately.`;
     }
   }
 
-  const messages = buildVoicePrimedMessages(systemPrompt, userPrompt, sampleProse, provider);
+  const messages = buildVoicePrimedMessages(
+    systemPrompt,
+    userPrompt,
+    sampleProse,
+    provider,
+    activePovChar,
+    povType,
+    samePovPrimeExcerpt
+  );
 
   return generateChatCompletion(apiUrl, model, messages, chapterTemperature, undefined, provider, signal, timeoutMs, apiKey, onChunk);
 }
@@ -1165,19 +1780,32 @@ export async function generateInlineEdit(
   storySoFar?: string,
   apiKey?: string,
   guardrails?: WritingGuardrails,
-  sampleProse?: string
+  sampleProse?: string,
+  activePov?: string,
+  povType?: string
 ) {
+  const isLocal = provider === 'local';
+  const activePovChar = findPovCharacter(activePov, characters);
+  const foilCharacters = findContrastFoilCharacters(activePovChar, characters);
+
   let userPrompt = '';
   const seriesString = buildSeriesContextString(seriesContext);
   if (seriesString) {
     userPrompt += `${seriesString}\n\n`;
   }
 
+  if (activePov || povType) {
+    userPrompt += buildActivePovVoiceBlock(activePov, characters, undefined, povType);
+  }
+  userPrompt += buildCastDialogueVoicesBlock(characters, activePovChar, !isLocal);
+
   userPrompt += buildGuardrailsBlock(guardrails, 'You MUST strictly adhere to the following rules while rewriting the selected text:');
 
-  if (sampleProse && sampleProse.trim() !== '') {
-    userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nYou MUST rewrite the selected text to strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${sampleProse}\n\n---------------------------------------\n\n`;
-  }
+  userPrompt += buildLayeredStyleReferenceBlock({
+    authorSampleProse: sampleProse,
+    povChar: activePovChar,
+    isLocal,
+  });
 
   if (storySoFar && storySoFar.trim() !== '') {
     userPrompt += `--- THE STORY SO FAR (ESTABLISHED FACTS) ---\n${storySoFar}\nCRITICAL INSTRUCTION: Do NOT re-introduce these facts, characters, or physical traits as if they are new. The reader already knows these facts.\n\n`;
@@ -1185,18 +1813,16 @@ export async function generateInlineEdit(
 
   userPrompt += `--- OVERALL NOVEL SYNOPSIS ---\n${synopsis}\n\n`;
 
-  if (characters && characters.length > 0) {
-    userPrompt += `--- CHARACTER PROFILES ---\n${JSON.stringify(characters, null, 2)}\n\n`;
-  }
+  userPrompt += buildCompactCastProfilesBlock(characters, activePovChar, isLocal);
 
   if (previousChapters && previousChapters.length > 0) {
     userPrompt += `--- PREVIOUS CHAPTERS CONTEXT ---\n`;
-    // For local models, use summaries only so previous chapters don't push the Voice Profile out of context
-    const includeFullText = provider !== 'local' && previousChapters.length <= 5;
+    // Use summaries only when local or when POV alternates so other narrators' prose doesn't pollute inline edits
+    const includeFullText = !isLocal && !activePovChar && previousChapters.length <= 5;
     if (includeFullText) {
       userPrompt += `Note: Including full text for all ${previousChapters.length} previous chapters.\n\n`;
     } else {
-      userPrompt += `Note: Including summaries for ${previousChapters.length} previous chapters to preserve context space.\n\n`;
+      userPrompt += `Note: Including summaries for ${previousChapters.length} previous chapters to preserve context and voice isolation.\n\n`;
     }
 
     for (const ch of previousChapters) {
@@ -1213,14 +1839,25 @@ export async function generateInlineEdit(
   userPrompt += `--- INLINE EDIT REQUEST ---\n`;
   userPrompt += `The user has highlighted the following exact text from the current chapter to be edited/rewritten:\n\n<selection>\n${selectedText}\n</selection>\n\n`;
   userPrompt += `Here is the user's instruction for this edit:\n<instruction>\n${instruction}\n</instruction>\n\n`;
-  userPrompt += `As an expert editor, please rewrite the highlighted text according to the instruction, ensuring it flows naturally back into the surrounding chapter text. Return ONLY the revised text that should replace the <selection>. Do not include any pleasantries, markdown blocks, or surrounding context—just the raw replacement string.`;
+  userPrompt += `As an expert editor, please rewrite the highlighted text according to the instruction, ensuring it flows naturally back into the surrounding chapter text and strictly preserves the active POV character's voice (and any speaking character's dialogue voice). Return ONLY the revised text that should replace the <selection>. Do not include any pleasantries, markdown blocks, or surrounding context—just the raw replacement string.`;
 
-  if (provider === 'local') {
-    userPrompt += buildLocalFinalVoiceLock(sampleProse, guardrails);
-  }
+  userPrompt += buildFinalVoiceLock({
+    sampleProse,
+    guardrails,
+    povChar: activePovChar,
+    povType,
+    foilCharacters,
+  });
 
-  const messages = buildVoicePrimedMessages(systemPrompt, userPrompt, sampleProse, provider);
-  const inlineEditTemperature = provider === 'local' ? 0.6 : 0.7;
+  const messages = buildVoicePrimedMessages(
+    systemPrompt,
+    userPrompt,
+    sampleProse,
+    provider,
+    activePovChar,
+    povType
+  );
+  const inlineEditTemperature = isLocal ? 0.6 : 0.7;
 
   return generateChatCompletion(apiUrl, model, messages, inlineEditTemperature, undefined, provider, undefined, undefined, apiKey);
 }
@@ -1291,14 +1928,19 @@ export async function generateManuscriptReport(
     userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nWhen writing replacement prose ("newText"), strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${project.sampleProse}\n\n---------------------------------------\n\n`;
   }
 
-  // Include Character Profiles for characterVoice or Full analysis
+  // Include Character Profiles & Voice Style Guides for characterVoice or Full analysis
   if ((toolType === 'characterVoice' || toolType === 'full') && project.characters && project.characters.length > 0) {
-    userPrompt += `--- CHARACTER PROFILES ---\n${JSON.stringify(project.characters, null, 2)}\n\n`;
+    userPrompt += `--- CHARACTER PROFILES & VOICE STYLE GUIDES ---\n${JSON.stringify(project.characters, null, 2)}\n\n`;
   }
 
   userPrompt += `--- MANUSCRIPT ---\n`;
   for (const ch of chapters) {
-    userPrompt += `[CHAPTER ${ch.chapterNumber}]\n${ch.content}\n\n`;
+    const outDef = Array.isArray(project.outline)
+      ? project.outline.find((o: any) => Number(o.chapterNumber) === Number(ch.chapterNumber))
+      : undefined;
+    const povLabel = outDef?.pov?.trim() ? ` — ASSIGNED POV NARRATOR: ${outDef.pov.trim()}` : '';
+    const titleLabel = outDef?.title?.trim() ? `: "${outDef.title.trim()}"` : '';
+    userPrompt += `[CHAPTER ${ch.chapterNumber}${titleLabel}${povLabel}]\n${ch.content}\n\n`;
   }
   
   userPrompt += `--- ANALYSIS REQUEST ---\n`;
@@ -1339,7 +1981,7 @@ export async function generateManuscriptReport(
           toolInstruction = 'Identify instances of telling where sensory detail and character action should show the emotion or atmosphere instead. Flag emotional summaries, ungrounded abstractions, and missed sensory opportunities.';
           break;
       case 'characterVoice':
-          toolInstruction = 'Evaluate each character\'s dialogue and interiority against their provided Character Profiles. Check whether speech patterns, vocabulary, personality traits, and core motivations match their defined identities consistently across all chapters.';
+          toolInstruction = 'Audit every chapter\'s narration and dialogue against the provided Character Profiles and Character Voice Style Guides (sentenceCadence, internalMonologue, humorStyle, wordChoice, and voiceSample). Run a strict "Cover-the-Header" POV check: flag any passages where dual/multiple POV narrators blend together (sharing identical sentence rhythm, humor habits, crutch phrases, or internal processing), and check that non-POV speakers\' dialogue matches their own distinct voice guide rather than sounding like the chapter narrator.';
           break;
       case 'full':
           toolInstruction = 'Provide a comprehensive developmental and line edit report covering pacing, dialogue, character voice consistency, prose style, cliches, AI-isms, and grammar.';
@@ -1438,14 +2080,19 @@ export async function generateDirectLineEdits(
     userPrompt += `--- STYLE REFERENCE (SAMPLE PROSE) ---\nWhen writing replacement prose ("newText"), strictly match the voice, tone, style, pacing, vocabulary, and sentence structures of the following sample prose:\n\n${project.sampleProse}\n\n---------------------------------------\n\n`;
   }
 
-  // Include Character Profiles for characterVoice or Full analysis
+  // Include Character Profiles & Voice Style Guides for characterVoice or Full analysis
   if ((toolType === 'characterVoice' || toolType === 'full') && project.characters && project.characters.length > 0) {
-    userPrompt += `--- CHARACTER PROFILES ---\n${JSON.stringify(project.characters, null, 2)}\n\n`;
+    userPrompt += `--- CHARACTER PROFILES & VOICE STYLE GUIDES ---\n${JSON.stringify(project.characters, null, 2)}\n\n`;
   }
 
   userPrompt += `--- MANUSCRIPT ---\n`;
   for (const ch of chapters) {
-    userPrompt += `[CHAPTER ${ch.chapterNumber}]\n${ch.content}\n\n`;
+    const outDef = Array.isArray(project.outline)
+      ? project.outline.find((o: any) => Number(o.chapterNumber) === Number(ch.chapterNumber))
+      : undefined;
+    const povLabel = outDef?.pov?.trim() ? ` — ASSIGNED POV NARRATOR: ${outDef.pov.trim()}` : '';
+    const titleLabel = outDef?.title?.trim() ? `: "${outDef.title.trim()}"` : '';
+    userPrompt += `[CHAPTER ${ch.chapterNumber}${titleLabel}${povLabel}]\n${ch.content}\n\n`;
   }
 
   userPrompt += `--- DIRECT LINE EDIT REQUEST ---\n`;
@@ -1486,7 +2133,7 @@ export async function generateDirectLineEdits(
           toolInstruction = 'Identify instances of telling over showing, and provide vivid, sensory line edit rewrites.';
           break;
       case 'characterVoice':
-          toolInstruction = 'Identify dialogue, reactions, or mannerisms that sound out of character or fail to match the provided Character Profiles, and provide direct line edit rewrites that sharpen character voice and consistency.';
+          toolInstruction = 'Audit narration, interiority, and spoken dialogue against each character\'s Character Voice Style Guide (sentenceCadence, internalMonologue, humorStyle, wordChoice, and voiceSample). Identify places where dual/multiple POV narrators blend together or where a character\'s dialogue sounds generic or like the wrong speaker, and provide direct line edit rewrites that lock into that character\'s unmistakable voice while preserving the author\'s craft style.';
           break;
       case 'full':
           toolInstruction = 'Provide high-impact line edits across pacing, dialogue, character voice consistency, prose style, cliches, AI-isms, and grammar.';
@@ -1587,7 +2234,12 @@ export async function parseStoryBibleWithAI(
       "fears": string,
       "want": string,
       "need": string,
-      "lie": string
+      "lie": string,
+      "sentenceCadence": string (optional),
+      "internalMonologue": string (optional),
+      "humorStyle": string (optional),
+      "wordChoice": string (optional),
+      "voiceSample": string (optional)
     }
   ],
   "outline": {
@@ -1673,6 +2325,11 @@ export async function parseStoryBibleWithAI(
         want: str(c.want) || '',
         need: str(c.need) || '',
         lie: str(c.lie) || '',
+        sentenceCadence: str(c.sentenceCadence) || '',
+        internalMonologue: str(c.internalMonologue) || '',
+        humorStyle: str(c.humorStyle) || '',
+        wordChoice: str(c.wordChoice) || '',
+        voiceSample: str(c.voiceSample) || '',
       }));
     if (cast.length > 0) result.cast = cast;
   }

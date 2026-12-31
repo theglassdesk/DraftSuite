@@ -54,6 +54,11 @@ function emptyCharacter(name = '', role = 'Supporting'): Omit<Character, 'id'> {
     want: '',
     need: '',
     lie: '',
+    sentenceCadence: '',
+    internalMonologue: '',
+    humorStyle: '',
+    wordChoice: '',
+    voiceSample: '',
   };
 }
 
@@ -282,6 +287,38 @@ function parseCastSection(sectionText: string): Array<Omit<Character, 'id'>> {
       char.lie = char.lie ? `${char.lie}; ${value}` : value;
       return true;
     }
+    if (key.includes('cadence') || key.includes('syntax') || key.includes('rhythm')) {
+      char.sentenceCadence = char.sentenceCadence ? `${char.sentenceCadence}; ${value}` : value;
+      return true;
+    }
+    if (
+      key.includes('internal monologue') ||
+      key.includes('interiority') ||
+      key.includes('inner voice') ||
+      key.includes('lens')
+    ) {
+      char.internalMonologue = char.internalMonologue ? `${char.internalMonologue}; ${value}` : value;
+      return true;
+    }
+    if (key.includes('humor') || key.includes('wit') || key.includes('banter')) {
+      char.humorStyle = char.humorStyle ? `${char.humorStyle}; ${value}` : value;
+      return true;
+    }
+    if (
+      key.includes('word choice') ||
+      key.includes('diction') ||
+      key.includes('lexicon') ||
+      key.includes('vocabulary') ||
+      key.includes('taboo') ||
+      key.includes('slang')
+    ) {
+      char.wordChoice = char.wordChoice ? `${char.wordChoice}; ${value}` : value;
+      return true;
+    }
+    if (key.includes('voice sample') || key.includes('voice calibration') || key === 'sample voice') {
+      char.voiceSample = char.voiceSample ? `${char.voiceSample}\n${value}` : value;
+      return true;
+    }
     return false;
   };
 
@@ -323,7 +360,7 @@ function parseCastSection(sectionText: string): Array<Omit<Character, 'id'>> {
     };
 
     const isTraitLabel = (label: string) =>
-      /^(?:role|identity|physical|distinct|core values|flaws|fears|the want|want|the need|need|the lie|lie|overview|description|age|appearance|background|goal|summary|notes?)\b/i.test(
+      /^(?:role|identity|physical|distinct|core values|flaws|fears|the want|want|the need|need|the lie|lie|sentence cadence|cadence|internal monologue|interiority|humor|word choice|diction|character voice sample|voice sample|overview|description|age|appearance|background|goal|summary|notes?)\b/i.test(
         label.trim()
       );
 

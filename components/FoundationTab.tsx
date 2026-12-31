@@ -12,6 +12,7 @@ import {
 import { showAlert, showConfirm } from '@/lib/dialogs';
 import type { ParsedStoryBible, StoryBibleImportMode } from '@/lib/storyBibleParser';
 import { ImportStoryBibleModal } from './ImportStoryBibleModal';
+import { isSamePovCharacter } from '@/lib/inference';
 import {
   Loader2,
   Play,
@@ -33,6 +34,8 @@ import {
   Download,
   SlidersHorizontal,
   BookOpen,
+  Mic,
+  Sparkles,
 } from 'lucide-react';
 
 export type FoundationSubTab = 'story' | 'cast' | 'outline' | 'settings';
@@ -52,6 +55,8 @@ interface FoundationTabProps {
   onGenerateSynopsis: () => void;
   onGenerateCharacters: () => Promise<boolean>;
   onGenerateCharactersFromBible: () => Promise<boolean>;
+  onGenerateCharacterVoice?: (characterId: string) => Promise<boolean>;
+  onExtractCharacterVoiceFromChapter?: (characterId: string, chapterNumber: number) => Promise<boolean>;
   onGenerateOutline: () => Promise<boolean>;
   onContinueOutline: () => void;
   onAddManualChapter: () => void;
@@ -74,6 +79,11 @@ function createBlankCharacter(role = 'Supporting'): Character {
     want: '',
     need: '',
     lie: '',
+    sentenceCadence: '',
+    internalMonologue: '',
+    humorStyle: '',
+    wordChoice: '',
+    voiceSample: '',
   };
 }
 
@@ -92,6 +102,8 @@ export function FoundationTab({
   onGenerateSynopsis,
   onGenerateCharacters,
   onGenerateCharactersFromBible,
+  onGenerateCharacterVoice,
+  onExtractCharacterVoiceFromChapter,
   onGenerateOutline,
   onContinueOutline,
   onAddManualChapter,
@@ -120,9 +132,12 @@ export function FoundationTab({
   const [showCodexMenu, setShowCodexMenu] = useState(false);
   const [storyBibleModalMode, setStoryBibleModalMode] = useState<StoryBibleImportMode | null>(null);
   const [codexNotice, setCodexNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showExtractVoiceMenu, setShowExtractVoiceMenu] = useState(false);
+  const [voiceGuideNotice, setVoiceGuideNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const voiceProfileInputRef = useRef<HTMLInputElement>(null);
   const codexImportInputRef = useRef<HTMLInputElement>(null);
   const codexMenuRef = useRef<HTMLDivElement>(null);
+  const extractVoiceMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!showCodexMenu) return;
@@ -147,6 +162,30 @@ export function FoundationTab({
     const timer = setTimeout(() => setCodexNotice(null), 5000);
     return () => clearTimeout(timer);
   }, [codexNotice]);
+
+  useEffect(() => {
+    if (!showExtractVoiceMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (extractVoiceMenuRef.current && !extractVoiceMenuRef.current.contains(e.target as Node)) {
+        setShowExtractVoiceMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowExtractVoiceMenu(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showExtractVoiceMenu]);
+
+  useEffect(() => {
+    if (!voiceGuideNotice) return;
+    const timer = setTimeout(() => setVoiceGuideNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [voiceGuideNotice]);
 
   const handleExportCodex = async (format: CodexExportFormat) => {
     setShowCodexMenu(false);
@@ -321,6 +360,35 @@ export function FoundationTab({
 
   const handleGenerateOutlineClick = async () => {
     await onGenerateOutline();
+  };
+
+  const draftedChaptersForVoice = project.chapters
+    .filter((ch) => ch.content && ch.content.trim() !== '')
+    .sort((a, b) => a.chapterNumber - b.chapterNumber);
+
+  const handleGenerateCharVoiceClick = async (char: Character) => {
+    if (!onGenerateCharacterVoice) return;
+    setVoiceGuideNotice(null);
+    const ok = await onGenerateCharacterVoice(char.id);
+    if (ok) {
+      setVoiceGuideNotice({
+        type: 'success',
+        text: `Generated ${char.name?.trim() || 'character'}'s contrasting Voice Guide & calibration sample.`,
+      });
+    }
+  };
+
+  const handleExtractCharVoiceClick = async (char: Character, chapNum: number) => {
+    setShowExtractVoiceMenu(false);
+    if (!onExtractCharacterVoiceFromChapter) return;
+    setVoiceGuideNotice(null);
+    const ok = await onExtractCharacterVoiceFromChapter(char.id, chapNum);
+    if (ok) {
+      setVoiceGuideNotice({
+        type: 'success',
+        text: `Extracted ${char.name?.trim() || 'character'}'s Voice Guide & calibration sample from Chapter ${chapNum}.`,
+      });
+    }
   };
 
   const steps: {
@@ -769,11 +837,22 @@ export function FoundationTab({
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
                   {project.characters.map((c) => {
                     const isSelected = c.id === effectiveSelectedCharId;
+                    const hasVoice = Boolean(
+                      c.sentenceCadence?.trim() ||
+                        c.internalMonologue?.trim() ||
+                        c.humorStyle?.trim() ||
+                        c.wordChoice?.trim() ||
+                        c.voiceSample?.trim()
+                    );
                     return (
                       <button
                         type="button"
                         key={c.id}
-                        onClick={() => setSelectedCharId(c.id)}
+                        onClick={() => {
+                          setSelectedCharId(c.id);
+                          setShowExtractVoiceMenu(false);
+                          setVoiceGuideNotice(null);
+                        }}
                         className={`w-full text-left p-3 rounded-xl border transition-all ${
                           isSelected
                             ? 'bg-white/60 border-white/60 shadow-sm'
@@ -785,11 +864,21 @@ export function FoundationTab({
                             {c.name?.trim() || 'Untitled Character'}
                           </span>
                         </div>
-                        {c.role?.trim() && (
-                          <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-indigo-700 bg-indigo-100/80 px-1.5 py-0.5 rounded mb-1.5">
-                            {c.role}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
+                          {c.role?.trim() && (
+                            <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-indigo-700 bg-indigo-100/80 px-1.5 py-0.5 rounded">
+                              {c.role}
+                            </span>
+                          )}
+                          {hasVoice && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded"
+                              title="Character Voice Style Guide configured"
+                            >
+                              <Mic size={9} /> Voice
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
                           {c.description?.trim() || 'No summary yet...'}
                         </p>
@@ -985,6 +1074,267 @@ export function FoundationTab({
                           </div>
                         </div>
                       </div>
+
+                      {/* Character Voice Style Guide */}
+                      <section
+                        aria-labelledby={`char-voice-heading-${selectedChar.id}`}
+                        className="space-y-4 bg-white/30 p-4 rounded-xl border border-white/40"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h4
+                              id={`char-voice-heading-${selectedChar.id}`}
+                              className="text-xs font-bold text-indigo-800 tracking-wide uppercase flex items-center gap-1.5"
+                            >
+                              <Mic size={13} className="text-indigo-600" />
+                              Character Voice Style Guide
+                            </h4>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Defines how {selectedChar.name?.trim() || 'this character'} thinks, jokes, and speaks—layered over your Pen Name&apos;s author voice.
+                            </p>
+                          </div>
+
+                          {canDraft && (
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {/* Extract from Chapter Dropdown */}
+                              <div className="relative" ref={extractVoiceMenuRef}>
+                                <button
+                                  type="button"
+                                  aria-expanded={showExtractVoiceMenu}
+                                  aria-controls={`extract-voice-menu-${selectedChar.id}`}
+                                  disabled={
+                                    draftedChaptersForVoice.length === 0 ||
+                                    loading === `extract-voice-${selectedChar.id}` ||
+                                    loading === `char-voice-${selectedChar.id}`
+                                  }
+                                  onClick={() => setShowExtractVoiceMenu((prev) => !prev)}
+                                  title={
+                                    draftedChaptersForVoice.length === 0
+                                      ? 'Draft or import at least one chapter first to extract a character voice from prose'
+                                      : 'Reverse-engineer this character’s voice guide and sample from a drafted chapter'
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white/60 hover:bg-white border border-white/60 rounded-lg shadow-xs disabled:opacity-45 transition-colors"
+                                >
+                                  {loading === `extract-voice-${selectedChar.id}` ? (
+                                    <Loader2 size={12} className="animate-spin text-indigo-600" />
+                                  ) : (
+                                    <BookOpen size={12} className="text-indigo-600" />
+                                  )}
+                                  <span>
+                                    {loading === `extract-voice-${selectedChar.id}`
+                                      ? `Extracting... (${formatElapsedSeconds(elapsedSeconds)})`
+                                      : 'Extract from Chapter'}
+                                  </span>
+                                  <ChevronDown
+                                    size={12}
+                                    className={`text-slate-400 transition-transform ${showExtractVoiceMenu ? 'rotate-180' : ''}`}
+                                  />
+                                </button>
+
+                                {showExtractVoiceMenu && draftedChaptersForVoice.length > 0 && (
+                                  <div
+                                    id={`extract-voice-menu-${selectedChar.id}`}
+                                    className="absolute right-0 mt-1.5 w-72 max-h-64 overflow-y-auto custom-scrollbar bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
+                                  >
+                                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1">
+                                      Learn Voice from Drafted Chapter
+                                    </div>
+                                    {draftedChaptersForVoice.map((ch) => {
+                                      const out = project.outline.find((o) => o.chapterNumber === ch.chapterNumber);
+                                      const isPovMatch = Boolean(
+                                        out?.pov?.trim() &&
+                                          selectedChar.name?.trim() &&
+                                          isSamePovCharacter(selectedChar.name, out.pov, project.characters)
+                                      );
+                                      return (
+                                        <button
+                                          key={ch.chapterNumber}
+                                          type="button"
+                                          onClick={() => handleExtractCharVoiceClick(selectedChar, ch.chapterNumber)}
+                                          className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center justify-between gap-2 transition-colors"
+                                        >
+                                          <div className="min-w-0">
+                                            <div className="font-medium truncate">
+                                              Ch {ch.chapterNumber}
+                                              {out?.title?.trim() ? `: ${out.title.trim()}` : ''}
+                                            </div>
+                                            {out?.pov?.trim() && (
+                                              <div className="text-[10px] text-slate-400 truncate">
+                                                POV: {out.pov.trim()}
+                                              </div>
+                                            )}
+                                          </div>
+                                          {isPovMatch && (
+                                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">
+                                              POV Match
+                                            </span>
+                                          )}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Generate Contrasting Voice Guide Button */}
+                              <button
+                                type="button"
+                                disabled={
+                                  loading === `char-voice-${selectedChar.id}` ||
+                                  loading === `extract-voice-${selectedChar.id}`
+                                }
+                                onClick={() => handleGenerateCharVoiceClick(selectedChar)}
+                                title="Generate a contrasting Character Voice Guide & calibration sample tailored to your Pen Name style"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs disabled:opacity-50 transition-colors"
+                              >
+                                {loading === `char-voice-${selectedChar.id}` ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <Sparkles size={12} />
+                                )}
+                                <span>
+                                  {loading === `char-voice-${selectedChar.id}`
+                                    ? `Generating... (${formatElapsedSeconds(elapsedSeconds)})`
+                                    : 'Generate Voice Guide'}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {voiceGuideNotice && (
+                          <div
+                            role="status"
+                            aria-live="polite"
+                            className={`text-xs px-3 py-2 rounded-lg flex items-center justify-between gap-2 border ${
+                              voiceGuideNotice.type === 'success'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-red-50 text-red-700 border-red-200'
+                            }`}
+                          >
+                            <span>{voiceGuideNotice.text}</span>
+                            <button
+                              type="button"
+                              onClick={() => setVoiceGuideNotice(null)}
+                              className="opacity-70 hover:opacity-100 shrink-0"
+                              aria-label="Dismiss voice guide notice"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          <div className="space-y-1">
+                            <label
+                              htmlFor={`char-cadence-${selectedChar.id}`}
+                              className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block"
+                            >
+                              Sentence Cadence &amp; Rhythm
+                            </label>
+                            <textarea
+                              id={`char-cadence-${selectedChar.id}`}
+                              name="sentenceCadence"
+                              className="text-xs text-slate-800 bg-white/50 w-full resize-y min-h-[4.5rem] h-20 outline-none border border-white/40 focus:border-indigo-500 focus:bg-white/80 p-2.5 rounded-lg transition-all leading-relaxed"
+                              value={selectedChar.sentenceCadence || ''}
+                              placeholder="e.g., Clipped 6–10 word declaratives at rest; drops to blunt fragments when angry or cornered..."
+                              onChange={(e) =>
+                                handleUpdateCharacter(selectedCharIndex, { sentenceCadence: e.target.value })
+                              }
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label
+                              htmlFor={`char-monologue-${selectedChar.id}`}
+                              className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block"
+                            >
+                              Internal Monologue &amp; Perceptual Lens
+                            </label>
+                            <textarea
+                              id={`char-monologue-${selectedChar.id}`}
+                              name="internalMonologue"
+                              className="text-xs text-slate-800 bg-white/50 w-full resize-y min-h-[4.5rem] h-20 outline-none border border-white/40 focus:border-indigo-500 focus:bg-white/80 p-2.5 rounded-lg transition-all leading-relaxed"
+                              value={selectedChar.internalMonologue || ''}
+                              placeholder="e.g., Suppresses emotion into physical tasks; notices exits, hands, and weather before feelings..."
+                              onChange={(e) =>
+                                handleUpdateCharacter(selectedCharIndex, { internalMonologue: e.target.value })
+                              }
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label
+                              htmlFor={`char-humor-${selectedChar.id}`}
+                              className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block"
+                            >
+                              Humor &amp; Deflection Style
+                            </label>
+                            <textarea
+                              id={`char-humor-${selectedChar.id}`}
+                              name="humorStyle"
+                              className="text-xs text-slate-800 bg-white/50 w-full resize-y min-h-[4.5rem] h-20 outline-none border border-white/40 focus:border-indigo-500 focus:bg-white/80 p-2.5 rounded-lg transition-all leading-relaxed"
+                              value={selectedChar.humorStyle || ''}
+                              placeholder="e.g., Bone-dry deadpan understatement with a straight face; never teases just to fill silence..."
+                              onChange={(e) =>
+                                handleUpdateCharacter(selectedCharIndex, { humorStyle: e.target.value })
+                              }
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label
+                              htmlFor={`char-wordchoice-${selectedChar.id}`}
+                              className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block"
+                            >
+                              Word Choice, Metaphors &amp; Taboos
+                            </label>
+                            <textarea
+                              id={`char-wordchoice-${selectedChar.id}`}
+                              name="wordChoice"
+                              className="text-xs text-slate-800 bg-white/50 w-full resize-y min-h-[4.5rem] h-20 outline-none border border-white/40 focus:border-indigo-500 focus:bg-white/80 p-2.5 rounded-lg transition-all leading-relaxed"
+                              value={selectedChar.wordChoice || ''}
+                              placeholder="e.g., Plainspoken ranch/mechanical nouns, mild curses ('hell', 'damn'); NEVER uses therapy-speak or flowery adjectives..."
+                              onChange={(e) =>
+                                handleUpdateCharacter(selectedCharIndex, { wordChoice: e.target.value })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor={`char-voicesample-${selectedChar.id}`}
+                              className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block"
+                            >
+                              Character Voice Calibration Sample
+                            </label>
+                            <span className="text-[10px] font-medium text-slate-500">
+                              {selectedChar.voiceSample?.trim()
+                                ? `${selectedChar.voiceSample.trim().split(/\s+/).length.toLocaleString()} words`
+                                : '0 words'}
+                            </span>
+                          </div>
+                          <p
+                            id={`char-voicesample-help-${selectedChar.id}`}
+                            className="text-[11px] text-slate-500"
+                          >
+                            100–200 word in-character snippet (interiority + dialogue for POV leads, or signature spoken lines for supporting cast). Used directly to lock both cloud and local models into this character&apos;s voice.
+                          </p>
+                          <textarea
+                            id={`char-voicesample-${selectedChar.id}`}
+                            name="voiceSample"
+                            aria-describedby={`char-voicesample-help-${selectedChar.id}`}
+                            className="text-xs text-slate-800 bg-white/50 w-full resize-y min-h-[6.5rem] h-28 outline-none border border-white/40 focus:border-indigo-500 focus:bg-white/80 p-3 rounded-lg transition-all leading-relaxed"
+                            value={selectedChar.voiceSample || ''}
+                            placeholder="Paste a passage written in this character's exact voice, or click Generate Voice Guide / Extract from Chapter above..."
+                            onChange={(e) =>
+                              handleUpdateCharacter(selectedCharIndex, { voiceSample: e.target.value })
+                            }
+                          />
+                        </div>
+                      </section>
                     </div>
                   </>
                 )}

@@ -49,6 +49,11 @@ export type Character = {
   want: string;
   need: string;
   lie: string;
+  sentenceCadence: string;
+  internalMonologue: string;
+  humorStyle: string;
+  wordChoice: string;
+  voiceSample: string;
 };
 
 export type ChapterOutline = {
@@ -292,6 +297,11 @@ export function sanitizeLoadedState(parsed: any): AppState {
       want: c.want || '',
       need: c.need || '',
       lie: c.lie || '',
+      sentenceCadence: c.sentenceCadence || '',
+      internalMonologue: c.internalMonologue || '',
+      humorStyle: c.humorStyle || '',
+      wordChoice: c.wordChoice || '',
+      voiceSample: c.voiceSample || '',
     })),
     chapters: (p.chapters || []).map((ch: any) => ({
       ...ch,
