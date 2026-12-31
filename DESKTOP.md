@@ -42,9 +42,9 @@ Targeting Apple Silicon (M1/M2/M3/M4) and Intel (`arm64`, `x64`):
 npm run electron:build:mac
 ```
 Output located in `dist-electron/`:
-- `DraftSuite-0.2.4-arm64.dmg`
-- `DraftSuite-0.2.4-x64.dmg`
-- `DraftSuite-0.2.4-mac.zip`
+- `DraftSuite-0.2.5-arm64.dmg`
+- `DraftSuite-0.2.5-x64.dmg`
+- `DraftSuite-0.2.5-mac.zip`
 
 #### 🪟 Windows (`.exe` NSIS Installer & Portable)
 Targeting Windows 10/11 (`x64`, `arm64`):
@@ -52,8 +52,8 @@ Targeting Windows 10/11 (`x64`, `arm64`):
 npm run electron:build:win
 ```
 Output located in `dist-electron/`:
-- `DraftSuite Setup 0.2.4.exe` (Interactive NSIS Setup)
-- `DraftSuite 0.2.4 Portable.exe`
+- `DraftSuite Setup 0.2.5.exe` (Interactive NSIS Setup)
+- `DraftSuite 0.2.5 Portable.exe`
 
 #### 🐧 Linux (`.AppImage` & `.deb`)
 Targeting modern Linux distributions (Ubuntu, Debian, Fedora, Arch):
@@ -61,8 +61,8 @@ Targeting modern Linux distributions (Ubuntu, Debian, Fedora, Arch):
 npm run electron:build:linux
 ```
 Output located in `dist-electron/`:
-- `DraftSuite-0.2.4.AppImage` (Universal executable)
-- `draftsuite_0.2.4_amd64.deb` (Debian/Ubuntu package)
+- `DraftSuite-0.2.5.AppImage` (Universal executable)
+- `draftsuite_0.2.5_amd64.deb` (Debian/Ubuntu package)
 
 ---
 

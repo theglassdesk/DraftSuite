@@ -14,6 +14,15 @@ Manage multi-book series, character bibles, chapter outlines, full manuscripts, 
 
 ---
 
+## What's New in v0.2.5
+
+* **Character Voice Style Guides & On-Stage Dialogue Isolation**: Added structured per-character voice guides (sentence cadence, internal monologue lens, humor style, word choice/taboos, and calibration samples) with chapter voice extraction, on-stage spoken-dialogue filtering, compact contrastive foils, and anti-checklist guardrails so both local and cloud models keep POV narrators and supporting speakers unmistakably distinct.
+* **Smarter, Genre-Agnostic Cast & Outline Generation**: Tightened cast sizing (5–8 purposeful characters obeying all author guardrails), auto-detected `POV Type` when importing a Voice Profile, enforced strict Single-POV vs. Dual-POV (supporting any two leads across romance, sci-fi, thriller, or fantasy), added spatial/worldbuilding realism and Goal → Friction → Hook pacing rules, and added automatic open-door escalation milestones for high-heat romance outlines.
+* **Saved Per-Chapter Beats & Third-Person Outline Discipline**: Enforced objective third-person present tense for outlines and beats and persisted saved beats per chapter.
+* **Voice-Aware AI Editing & Zero-AI Guardrail Scan**: Wired `craftRules`, `antiPatterns`, `antiSlop`, POV labels, and compact character voice cards into all AI editing passes (`generateManuscriptReport`, `generateEditsFromReport`, `generateDirectLineEdits`), added a new 100% local **Guardrail Scan** tab in Non-AI Editing for instant banned-word/prefix and short-fragment detection, and fixed browser password autofill on API key inputs.
+
+---
+
 ## What's New in v0.2.4
 
 * **External Story Bible & Outline Importer**: Prefill Foundation tabs from an existing story bible or chapter outline created anywhere else—upload `.md`, `.docx`, `.txt`, DraftSuite `.json`, or paste text directly.

@@ -9,7 +9,7 @@ import {
 
 export const CODEX_FORMAT_ID = 'draftsuite-book-codex' as const;
 export const CODEX_SCHEMA_VERSION = 1;
-export const CODEX_APP_VERSION = '0.2.4';
+export const CODEX_APP_VERSION = '0.2.5';
 
 export type CodexExportFormat = 'json' | 'md' | 'docx' | 'txt';
 
