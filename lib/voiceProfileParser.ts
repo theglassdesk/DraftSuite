@@ -1,6 +1,7 @@
 export type ParsedVoiceProfile = {
   penName?: string;
   genre?: string;
+  povType?: string;
   systemPrompt?: string;
   craftRules?: string;
   antiSlop?: string;
@@ -129,6 +130,17 @@ export function parseVoiceProfileMarkdown(markdown: string): ParsedVoiceProfile 
   // 4. Sample Prose: Section 6 (Approved Voice Calibration Sample)
   if (calibrationSample) {
     result.sampleProse = calibrationSample.trim();
+  }
+
+  // 5. Auto-detect POV Type from Narrative Distance / Voice Identity / Hard Rules
+  const narrativeDistanceMatch = fullVoiceDna.match(/###?\s*(?:03\.?\s*)?Narrative\s+Distance[\s\S]*?(?=###|$)/i);
+  const povSource = [narrativeDistanceMatch?.[0] || '', voiceIdentity, hardRules].join('\n');
+  if (/\b(?:deep|close)?\s*first[- ]person\b/i.test(povSource)) {
+    result.povType = 'First Person (I/me)';
+  } else if (/\bthird[- ]person\s+omniscient\b/i.test(povSource)) {
+    result.povType = 'Third Person Omniscient';
+  } else if (/\b(?:close|deep|tight)?\s*third[- ]person(?:\s+limited)?\b/i.test(povSource)) {
+    result.povType = 'Third Person Limited';
   }
 
   return result;

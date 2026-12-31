@@ -15,6 +15,7 @@ import {
   X,
   RotateCcw,
   CheckCircle2,
+  ShieldAlert,
 } from 'lucide-react';
 
 interface NonAIEditingTabProps {
@@ -22,7 +23,7 @@ interface NonAIEditingTabProps {
   onSelectChapter: (chapterNumber: number) => void;
 }
 
-type SubTab = 'stats' | 'find-replace' | 'crutch-words';
+type SubTab = 'stats' | 'find-replace' | 'crutch-words' | 'guardrails';
 
 const DEFAULT_CRUTCH_WORDS = [
   'just',
@@ -86,8 +87,98 @@ function formatReadingTime(words: number): string {
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
+function extractBannedTermsFromGuardrails(antiSlop?: string, antiPatterns?: string): Array<{ label: string; pattern: RegExp; query: string }> {
+  const rawTerms = new Set<string>();
+
+  const addTerm = (raw: string) => {
+    const cleaned = raw
+      .replace(/^[\s"'‘’“”•*-]+|[\s"'‘’“”.,;:!?]+$/g, '')
+      .trim();
+    if (!cleaned || cleaned.length < 2 || cleaned.length > 60) return;
+    // Skip instructional prose fragments
+    if (/^(?:never|avoid|do not|strictly|including|banned|clich|words|phrases|or|and|e\.g\.)$/i.test(cleaned)) return;
+    rawTerms.add(cleaned);
+  };
+
+  // 1. Extract quoted terms from both antiSlop and antiPatterns (e.g., 'smells like', 'testament')
+  const combined = [antiSlop || '', antiPatterns || ''].join('\n');
+  for (const m of combined.matchAll(/['‘"“]([^'’"”\n]{2,55})['’"”]/g)) {
+    if (m[1]) addTerm(m[1]);
+  }
+
+  // 2. Extract parenthesized comma-separated lists (e.g., "(space-, cyber-, quantum, laser, sector)")
+  for (const m of combined.matchAll(/\(([^()\n]{4,350})\)/g)) {
+    const inside = m[1];
+    if (inside && inside.includes(',')) {
+      for (const part of inside.split(',')) {
+        const p = part.replace(/^(?:e\.g\.|like|such as|or|and)\s+/i, '').trim();
+        if (p && p.split(/\s+/).length <= 4) addTerm(p);
+      }
+    }
+  }
+
+  // 3. Extract plain comma/newline lists from antiSlop directly (when user enters simple comma-separated banned words)
+  if (antiSlop) {
+    for (const line of antiSlop.split('\n')) {
+      const stripped = line.replace(/^[-*•]\s*(?:\*\*NEVER:\*\*\s*)?/i, '').trim();
+      const afterColon = stripped.includes(':') ? stripped.split(':').slice(1).join(':') : stripped;
+      if (afterColon.includes(',')) {
+        for (const part of afterColon.split(',')) {
+          const p = part.replace(/^(?:or|and|including)\s+/i, '').trim();
+          if (p && p.split(/\s+/).length <= 5) addTerm(p);
+        }
+      }
+    }
+  }
+
+  const results: Array<{ label: string; pattern: RegExp; query: string }> = [];
+  const seen = new Set<string>();
+
+  for (const term of rawTerms) {
+    const lower = term.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+
+    try {
+      if (term.endsWith('-') && term.length >= 3) {
+        // Prefix ban (e.g. "astro-" matches "astrogator", "astro-nav")
+        const stem = term.slice(0, -1);
+        results.push({
+          label: term,
+          pattern: new RegExp(`\\b${escapeRegExp(stem)}[a-z-]+\\b`, 'gi'),
+          query: stem,
+        });
+      } else if (term.startsWith('-') && term.length >= 3) {
+        // Suffix ban (e.g. "-ium") — skip overly broad 3-letter suffixes unless followed by word boundary
+        const suffix = term.slice(1);
+        results.push({
+          label: term,
+          pattern: new RegExp(`\\b[a-z]{3,}${escapeRegExp(suffix)}\\b`, 'gi'),
+          query: suffix,
+        });
+      } else if (/^smells\s+like$/i.test(term)) {
+        results.push({
+          label: term,
+          pattern: /\bsmell(?:s|ed|ing)?\s+like\b/gi,
+          query: 'smell',
+        });
+      } else {
+        results.push({
+          label: term,
+          pattern: new RegExp(`\\b${escapeRegExp(term)}\\b`, 'gi'),
+          query: term,
+        });
+      }
+    } catch {
+      // Skip invalid regexes
+    }
+  }
+
+  return results;
+}
+
 export function NonAIEditingTab({ project, onSelectChapter }: NonAIEditingTabProps) {
-  const { updateProject } = useStore();
+  const { state, updateProject } = useStore();
   const [subTab, setSubTab] = useState<SubTab>('stats');
 
   // Find & Replace state
@@ -321,6 +412,66 @@ export function NonAIEditingTab({ project, onSelectChapter }: NonAIEditingTabPro
     return { totalWords, crutchStats, topWords, topPhrases };
   }, [chaptersWithMeta, crutchScope, crutchWords]);
 
+  // Guardrail & Banned-Term Scan (100% local, zero AI)
+  const guardrailScan = useMemo(() => {
+    const effectiveAntiSlop = project.antiSlop?.trim() ? project.antiSlop : (state.settings.antiSlop || '');
+    const effectiveAntiPatterns = project.antiPatterns?.trim() ? project.antiPatterns : (state.settings.antiPatterns || '');
+    const rules = extractBannedTermsFromGuardrails(effectiveAntiSlop, effectiveAntiPatterns);
+
+    const hits: Array<{
+      label: string;
+      query: string;
+      totalCount: number;
+      chapters: Array<{ chapterNumber: number; title: string; count: number; snippet: string }>;
+    }> = [];
+
+    for (const rule of rules) {
+      let totalCount = 0;
+      const chapters: Array<{ chapterNumber: number; title: string; count: number; snippet: string }> = [];
+      for (const ch of chaptersWithMeta) {
+        if (!ch.content) continue;
+        const re = new RegExp(rule.pattern.source, rule.pattern.flags);
+        const matches = [...ch.content.matchAll(re)];
+        if (matches.length > 0) {
+          totalCount += matches.length;
+          const first = matches[0];
+          const idx = first.index ?? 0;
+          const start = Math.max(0, idx - 35);
+          const end = Math.min(ch.content.length, idx + first[0].length + 35);
+          const snippet = `${start > 0 ? '…' : ''}${ch.content.slice(start, end).replace(/\n/g, ' ')}${end < ch.content.length ? '…' : ''}`;
+          chapters.push({ chapterNumber: ch.chapterNumber, title: ch.title, count: matches.length, snippet });
+        }
+      }
+      if (totalCount > 0) {
+        hits.push({ label: rule.label, query: rule.query, totalCount, chapters });
+      }
+    }
+    hits.sort((a, b) => b.totalCount - a.totalCount);
+
+    // Detect very short non-dialogue sentences (<= 4 words) to spot accidental staccato / fragments
+    const shortFragments: Array<{ chapterNumber: number; title: string; sentence: string }> = [];
+    for (const ch of chaptersWithMeta) {
+      if (!ch.content) continue;
+      for (const s of ch.sentences) {
+        const cleaned = s.trim();
+        if (!cleaned || /^["“'‘#*]/.test(cleaned)) continue;
+        const w = countWords(cleaned);
+        if (w >= 1 && w <= 4) {
+          shortFragments.push({ chapterNumber: ch.chapterNumber, title: ch.title, sentence: cleaned });
+        }
+      }
+    }
+
+    const totalHits = hits.reduce((sum, h) => sum + h.totalCount, 0);
+    return {
+      rulesChecked: rules.length,
+      totalHits,
+      hits,
+      shortFragments: shortFragments.slice(0, 30),
+      totalShortFragments: shortFragments.length,
+    };
+  }, [chaptersWithMeta, project.antiSlop, project.antiPatterns, state.settings.antiSlop, state.settings.antiPatterns]);
+
   const jumpToFind = (term: string) => {
     setSearchQuery(term);
     setWholeWord(true);
@@ -436,6 +587,19 @@ export function NonAIEditingTab({ project, onSelectChapter }: NonAIEditingTabPro
             }`}
           >
             <Repeat size={14} /> Crutch Words &amp; Echoes
+          </button>
+          <button
+            onClick={() => setSubTab('guardrails')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              subTab === 'guardrails' ? 'bg-white shadow-xs text-slate-900' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ShieldAlert size={14} /> Guardrail Scan
+            {guardrailScan.totalHits > 0 && (
+              <span className="ml-0.5 px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded-full text-[10px] font-bold">
+                {guardrailScan.totalHits}
+              </span>
+            )}
           </button>
         </div>
 
@@ -791,6 +955,122 @@ export function NonAIEditingTab({ project, onSelectChapter }: NonAIEditingTabPro
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* 4. GUARDRAIL SCAN */}
+        {subTab === 'guardrails' && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Instant Banned-Word &amp; Anti-Pattern Scan</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Automatically checks your drafted chapters against {guardrailScan.rulesChecked} banned words, phrases, and prefixes parsed from your Book/Global Anti-Slop &amp; Anti-Patterns.
+                </p>
+              </div>
+              <span
+                className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                  guardrailScan.totalHits === 0
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                }`}
+              >
+                {guardrailScan.totalHits === 0
+                  ? '0 Banned Hits Found'
+                  : `${guardrailScan.totalHits} Banned ${guardrailScan.totalHits === 1 ? 'Hit' : 'Hits'} Found`}
+              </span>
+            </div>
+
+            {guardrailScan.rulesChecked === 0 ? (
+              <div className="p-5 rounded-xl bg-slate-50/70 border border-slate-200/70 text-xs text-slate-500">
+                No banned words or prefixes detected in your Anti-Slop / Anti-Patterns settings yet. Import a Voice Profile or add banned terms in Foundation &rarr; Book Settings.
+              </div>
+            ) : guardrailScan.hits.length === 0 ? (
+              <div className="p-5 rounded-xl bg-emerald-50/60 border border-emerald-200/70 flex items-center gap-2.5 text-xs text-emerald-800 font-medium">
+                <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                Clean sweep! None of your {guardrailScan.rulesChecked} configured banned words, clichés, or prefixes appear in your drafted chapters.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {guardrailScan.hits.map(hit => (
+                  <div key={hit.label} className="p-3.5 rounded-xl bg-white/80 border border-rose-200/70 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 text-xs font-bold bg-rose-100 text-rose-800 rounded-md">
+                          {hit.label}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {hit.totalCount} {hit.totalCount === 1 ? 'occurrence' : 'occurrences'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery(hit.query);
+                          setWholeWord(false);
+                          setCaseSensitive(false);
+                          setScopeChapter('all');
+                          setReplaceFeedback(null);
+                          setSubTab('find-replace');
+                        }}
+                        className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
+                      >
+                        Find &amp; Replace <ArrowUpRight size={12} />
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      {hit.chapters.map(ch => (
+                        <div key={ch.chapterNumber} className="text-xs text-slate-600 flex items-start gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectChapter(ch.chapterNumber)}
+                            className="font-semibold text-slate-800 hover:text-indigo-600 shrink-0 cursor-pointer"
+                          >
+                            Ch {ch.chapterNumber} ({ch.count}&times;):
+                          </button>
+                          <span className="text-slate-500 truncate">{ch.snippet}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Short Non-Dialogue Sentences / Potential Fragments */}
+            <div className="pt-4 border-t border-slate-200/60 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Short Narration Sentences (&le; 4 words) &mdash; Potential Staccato / Fragments
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Handy check if your Author Voice forbids choppy fragments or staccato pacing.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-slate-600">
+                  {guardrailScan.totalShortFragments} total
+                </span>
+              </div>
+              {guardrailScan.shortFragments.length === 0 ? (
+                <p className="text-xs text-emerald-700 font-medium">No ultra-short narration sentences detected.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {guardrailScan.shortFragments.map((item, idx) => (
+                    <button
+                      key={`${item.chapterNumber}-${idx}`}
+                      type="button"
+                      onClick={() => onSelectChapter(item.chapterNumber)}
+                      className="px-2.5 py-1 text-xs bg-amber-50/80 hover:bg-amber-100 border border-amber-200/80 rounded-lg text-slate-700 transition-colors cursor-pointer"
+                      title={`Jump to Chapter ${item.chapterNumber}`}
+                    >
+                      <span className="font-semibold text-amber-800 mr-1">Ch {item.chapterNumber}:</span>
+                      &ldquo;{item.sentence}&rdquo;
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

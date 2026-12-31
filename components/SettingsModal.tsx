@@ -428,7 +428,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </div>
 
             <p className="text-xs text-gray-500">
-              Enter your API keys below to use cloud AI models directly without needing to configure or edit <code className="bg-slate-100 px-1 py-0.5 rounded text-indigo-700 font-mono text-[11px]">.env</code> files. Keys added here take precedence over environment variables.
+              Enter your API keys below to use cloud AI models directly. Keys are stored locally on your device and only sent to the provider you select.
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -437,12 +437,18 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">Google Gemini API Key</label>
                   <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.gemini ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
-                    {state.settings.apiKeys?.gemini ? 'Configured' : 'Fallback to .env'}
+                    {state.settings.apiKeys?.gemini ? 'Configured' : 'Not configured'}
                   </span>
                 </div>
                 <div className="relative flex items-center">
                   <input
-                    type={showKeys.gemini ? "text" : "password"}
+                    type="text"
+                    name="draftsuite-api-key-gemini"
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    style={showKeys.gemini ? undefined : ({ WebkitTextSecurity: 'disc' } as React.CSSProperties)}
                     value={state.settings.apiKeys?.gemini || ''}
                     onChange={(e) => handleKeyChange('gemini', e.target.value)}
                     placeholder="AIzaSy..."
@@ -464,12 +470,18 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">Anthropic Claude API Key</label>
                   <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.anthropic ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
-                    {state.settings.apiKeys?.anthropic ? 'Configured' : 'Fallback to .env'}
+                    {state.settings.apiKeys?.anthropic ? 'Configured' : 'Not configured'}
                   </span>
                 </div>
                 <div className="relative flex items-center">
                   <input
-                    type={showKeys.anthropic ? "text" : "password"}
+                    type="text"
+                    name="draftsuite-api-key-anthropic"
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    style={showKeys.anthropic ? undefined : ({ WebkitTextSecurity: 'disc' } as React.CSSProperties)}
                     value={state.settings.apiKeys?.anthropic || ''}
                     onChange={(e) => handleKeyChange('anthropic', e.target.value)}
                     placeholder="sk-ant-api..."
@@ -491,12 +503,18 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">OpenAI API Key</label>
                   <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.openai ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
-                    {state.settings.apiKeys?.openai ? 'Configured' : 'Fallback to .env'}
+                    {state.settings.apiKeys?.openai ? 'Configured' : 'Not configured'}
                   </span>
                 </div>
                 <div className="relative flex items-center">
                   <input
-                    type={showKeys.openai ? "text" : "password"}
+                    type="text"
+                    name="draftsuite-api-key-openai"
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    style={showKeys.openai ? undefined : ({ WebkitTextSecurity: 'disc' } as React.CSSProperties)}
                     value={state.settings.apiKeys?.openai || ''}
                     onChange={(e) => handleKeyChange('openai', e.target.value)}
                     placeholder="sk-..."
@@ -518,12 +536,18 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">OpenRouter API Key</label>
                   <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${state.settings.apiKeys?.openrouter ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
-                    {state.settings.apiKeys?.openrouter ? 'Configured' : 'Fallback to .env'}
+                    {state.settings.apiKeys?.openrouter ? 'Configured' : 'Not configured'}
                   </span>
                 </div>
                 <div className="relative flex items-center">
                   <input
-                    type={showKeys.openrouter ? "text" : "password"}
+                    type="text"
+                    name="draftsuite-api-key-openrouter"
+                    autoComplete="off"
+                    spellCheck={false}
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    style={showKeys.openrouter ? undefined : ({ WebkitTextSecurity: 'disc' } as React.CSSProperties)}
                     value={state.settings.apiKeys?.openrouter || ''}
                     onChange={(e) => handleKeyChange('openrouter', e.target.value)}
                     placeholder="sk-or-v1-..."
@@ -633,7 +657,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                   <option value="openrouter">OpenRouter</option>
                   <option value="local">Local Inference (LM Studio, Ollama, etc.)</option>
                 </select>
-                <p className="text-[11px] text-gray-500 mt-1">Configure your API keys above or in your <code className="font-mono text-[10px]">.env</code> file for cloud providers.</p>
+                <p className="text-[11px] text-gray-500 mt-1">Configure your API keys in the Cloud Provider API Keys section to use cloud providers.</p>
               </div>
 
               {state.settings.draftingProvider === 'local' && (

@@ -116,6 +116,7 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
 
       if (parsed.penName) { updates.penName = parsed.penName; filledFields.push('Pen Name'); }
       if (parsed.genre) { updates.genre = parsed.genre; filledFields.push('Genre'); }
+      if (parsed.povType) { updates.povType = parsed.povType; filledFields.push('POV Type'); }
       if (parsed.systemPrompt) { updates.systemPrompt = parsed.systemPrompt; filledFields.push('System Prompt'); }
       if (parsed.craftRules) { updates.craftRules = parsed.craftRules; filledFields.push('Craft Rules'); }
       if (parsed.antiSlop) { updates.antiSlop = parsed.antiSlop; filledFields.push('Banned Words'); }

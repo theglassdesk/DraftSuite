@@ -1413,7 +1413,7 @@ export function FoundationTab({
                         className="h-4 w-4 rounded border-white/40 text-indigo-600 bg-white/50 focus:ring-indigo-500/20 cursor-pointer"
                       />
                       <label htmlFor="dualPov" className="text-xs font-medium text-slate-700 cursor-pointer">
-                        Dual POV (Protagonist + Love Interest)
+                        Dual POV (Alternating Two Leads)
                       </label>
                     </div>
                   </div>

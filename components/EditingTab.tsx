@@ -385,9 +385,17 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
 
-  const effectiveAntiSlop = project.antiSlop?.trim() ? project.antiSlop : state.settings.antiSlop;
+  const effectiveCraftRules = project.craftRules?.trim() ? project.craftRules : (state.settings.craftRules || '');
+  const effectiveAntiPatterns = project.antiPatterns?.trim() ? project.antiPatterns : (state.settings.antiPatterns || '');
+  const effectiveAntiSlop = project.antiSlop?.trim() ? project.antiSlop : (state.settings.antiSlop || '');
   const effectiveSampleProse = project.sampleProse?.trim() ? project.sampleProse : (state.settings.sampleProse || '');
-  const effectiveProject = { ...project, sampleProse: effectiveSampleProse };
+  const effectiveProject = {
+    ...project,
+    sampleProse: effectiveSampleProse,
+    craftRules: effectiveCraftRules,
+    antiPatterns: effectiveAntiPatterns,
+    antiSlop: effectiveAntiSlop,
+  };
 
   const draftedChapters = project.chapters.filter(c => c.content && c.content.trim() !== '');
 
@@ -582,7 +590,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         controller.signal,
         timeoutMs,
         editingApiKey,
-        effectiveSampleProse
+        effectiveSampleProse,
+        effectiveProject
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({
@@ -708,7 +717,8 @@ export function EditingTab({ project, effectiveSystemPrompt, seriesContext }: Ed
         controller.signal,
         timeoutMs,
         editingApiKey,
-        effectiveSampleProse
+        effectiveSampleProse,
+        effectiveProject
       );
 
       setSuggestedEdits(rawEdits.map((edit: any, idx: number) => ({
