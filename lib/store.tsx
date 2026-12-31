@@ -69,6 +69,7 @@ export type ChapterData = {
   chapterNumber: number;
   content: string; // The generated text
   status: 'pending' | 'generating' | 'drafted';
+  beats?: string; // Saved pre-draft scene beats for this chapter
 };
 
 export type SeriesProject = {

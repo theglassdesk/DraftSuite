@@ -501,6 +501,19 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
     };
   };
 
+  const handleOpenBeatsModal = (chapNum: number) => {
+    const existingChapter = project.chapters.find(c => c.chapterNumber === chapNum);
+    if (existingChapter?.beats && existingChapter.beats.trim() !== '') {
+      setBeatDraftingChapter(chapNum);
+      setGeneratedBeats(existingChapter.beats);
+      setBeatsError(null);
+      setBeatsLoading(false);
+      setShowBeatModal(true);
+      return;
+    }
+    handleGenerateBeats(chapNum);
+  };
+
   const handleGenerateBeats = async (chapNum: number) => {
     setBeatDraftingChapter(chapNum);
     setShowBeatModal(true);
@@ -534,6 +547,9 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
       );
 
       setGeneratedBeats(result);
+      updateProject(project.id, {
+        chapters: upsertChapter(project.chapters, chapNum, { beats: result })
+      });
     } catch (e: any) {
       setBeatsError(e.message);
     } finally {
@@ -1084,14 +1100,27 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
                           </div>
                         )}
                         {canDraft && (
-                          <button
-                            onClick={() => handleGenerateBeats(selectedChapter)}
-                            disabled={loading === `chapter-${selectedChapter}`}
-                            className="flex-shrink-0 flex items-center gap-2 px-3 py-1.5 bg-white/10 border border-white/40 shadow-sm hover:bg-white/30 text-slate-800 text-xs font-medium rounded-lg disabled:opacity-50 transition-colors"
-                          >
-                            {loading === `chapter-${selectedChapter}` ? <Loader2 size={14} className="animate-spin" /> : <PenTool size={14} className="text-indigo-500" />}
-                            Write Chapter
-                          </button>
+                          <>
+                            {data?.beats?.trim() && (
+                              <button
+                                onClick={() => handleOpenBeatsModal(selectedChapter)}
+                                disabled={loading === `chapter-${selectedChapter}`}
+                                title="View or edit the saved scene beats for this chapter"
+                                className="flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-white/10 border border-white/40 shadow-sm hover:bg-white/30 text-slate-700 text-xs font-medium rounded-lg disabled:opacity-50 transition-colors"
+                              >
+                                <ListTree size={14} className="text-indigo-500" />
+                                Beats
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleOpenBeatsModal(selectedChapter)}
+                              disabled={loading === `chapter-${selectedChapter}`}
+                              className="flex-shrink-0 flex items-center gap-2 px-3 py-1.5 bg-white/10 border border-white/40 shadow-sm hover:bg-white/30 text-slate-800 text-xs font-medium rounded-lg disabled:opacity-50 transition-colors"
+                            >
+                              {loading === `chapter-${selectedChapter}` ? <Loader2 size={14} className="animate-spin" /> : <PenTool size={14} className="text-indigo-500" />}
+                              Write Chapter
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -1263,7 +1292,15 @@ export function Workspace({ isSidebarCollapsed = false }: { isSidebarCollapsed?:
                     </div>
                     <textarea
                       value={generatedBeats}
-                      onChange={(e) => setGeneratedBeats(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setGeneratedBeats(val);
+                        if (beatDraftingChapter !== null) {
+                          updateProject(project.id, {
+                            chapters: upsertChapter(project.chapters, beatDraftingChapter, { beats: val })
+                          });
+                        }
+                      }}
                       readOnly={beatsLoading}
                       className="w-full h-80 p-3 text-sm font-mono border border-slate-200 rounded-xl bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all resize-y leading-relaxed animate-none"
                       placeholder="Beats plan..."

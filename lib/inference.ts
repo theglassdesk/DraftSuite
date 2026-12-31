@@ -1200,6 +1200,16 @@ Return ONLY a valid JSON object (no markdown fences, no commentary) with the exa
   };
 }
 
+function formatCharactersForOutline(characters: any[]): string {
+  if (!Array.isArray(characters) || characters.length === 0) return '[]';
+  const compact = characters.map((c) => {
+    if (!c || typeof c !== 'object') return c;
+    const { id: _id, voiceSample: _voiceSample, ...rest } = c;
+    return rest;
+  });
+  return JSON.stringify(compact);
+}
+
 export async function generateOutline(
   apiUrl: string,
   model: string,
@@ -1222,13 +1232,14 @@ export async function generateOutline(
 
   let povInstruction = '';
   if (povType) {
-    povInstruction += `The novel should be written in: ${povType}.\n`;
+    povInstruction += `The final novel prose will be written in: ${povType}.\n`;
   }
   if (dualPov) {
     povInstruction += `The novel MUST use a DUAL POV (Point of View) structure. The chapter POVs MUST alternate between the Protagonist (narrative role: Protagonist) and the Love Interest (narrative role: Love Interest). Ensure that each chapter's "pov" field specifies the exact name of the character whose perspective the chapter is from (either the protagonist or the love interest), alternating in a balanced manner. Do not use any other character POVs.\n`;
   } else {
     povInstruction += `Specify the character name whose perspective the chapter is from in the "pov" field.\n`;
   }
+  povInstruction += `OUTLINE PERSPECTIVE RULE: Always write every chapter's "summary" in clear, objective THIRD-PERSON PRESENT TENSE using character names (e.g., "Clara wrestles the chair through the door..."). NEVER write chapter summaries in first-person ("I", "me", "my"), even when the novel itself is First Person.\n`;
 
   const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails while outlining:');
 
@@ -1242,9 +1253,9 @@ Synopsis:
 ${synopsis}
 
 Characters:
-${JSON.stringify(characters)}${templateInstruction}
+${formatCharactersForOutline(characters)}${templateInstruction}
 
-Format your response EXACTLY as a JSON array of objects with keys: "chapterNumber" (number), "title" (string), "summary" (string), "pov" (string - the name of the character whose perspective the chapter is from). Just the raw array, no markdown blocks.` }
+Format your response EXACTLY as a JSON array of objects with keys: "chapterNumber" (number), "title" (string), "summary" (string - written in third-person present tense using character names, never "I/me"), "pov" (string - the name of the character whose perspective the chapter is from). Just the raw array, no markdown blocks.` }
   ];
   // passing -1 or high token limit if possible, or just omitting to let local model use max
   const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
@@ -1280,13 +1291,14 @@ export async function continueOutline(
 
   let povInstruction = '';
   if (povType) {
-    povInstruction += `The novel should be written in: ${povType}.\n`;
+    povInstruction += `The final novel prose will be written in: ${povType}.\n`;
   }
   if (dualPov) {
     povInstruction += `The novel MUST use a DUAL POV (Point of View) structure. The chapter POVs MUST alternate between the Protagonist (narrative role: Protagonist) and the Love Interest (narrative role: Love Interest). Ensure that each chapter's "pov" field specifies the exact name of the character whose perspective the chapter is from (either the protagonist or the love interest), alternating in a balanced manner. Do not use any other character POVs.\n`;
   } else {
     povInstruction += `Specify the character name whose perspective the chapter is from in the "pov" field.\n`;
   }
+  povInstruction += `OUTLINE PERSPECTIVE RULE: Always write every chapter's "summary" in clear, objective THIRD-PERSON PRESENT TENSE using character names (e.g., "Clara wrestles the chair through the door..."). NEVER write chapter summaries in first-person ("I", "me", "my"), even when the novel itself is First Person.\n`;
 
   const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails while outlining:');
 
@@ -1300,12 +1312,12 @@ Synopsis:
 ${synopsis}
 
 Characters:
-${JSON.stringify(characters)}
+${formatCharactersForOutline(characters)}
 
 Current Outline So Far:
 ${JSON.stringify(currentOutline)}${templateInstruction}
 
-Format your response EXACTLY as a JSON array of NEW chapter objects starting at Chapter ${lastChapter + 1} with keys: "chapterNumber" (number), "title" (string), "summary" (string), "pov" (string - the name of the character whose perspective the chapter is from). Do NOT include the previous chapters, only output the new continuing chapters. Just the raw array, no markdown blocks.` }
+Format your response EXACTLY as a JSON array of NEW chapter objects starting at Chapter ${lastChapter + 1} with keys: "chapterNumber" (number), "title" (string), "summary" (string - written in third-person present tense using character names, never "I/me"), "pov" (string - the name of the character whose perspective the chapter is from). Do NOT include the previous chapters, only output the new continuing chapters. Just the raw array, no markdown blocks.` }
   ];
   const response = await generateChatCompletion(apiUrl, model, messages, 0.7, undefined, provider, undefined, undefined, apiKey);
   try {
@@ -1363,12 +1375,13 @@ export async function generateChapterBeats(
   }
 
   let povInstruction = '';
-  if (povType && chapterDef.pov) {
-    povInstruction = `\nYou MUST plan this chapter in ${povType} strictly from the perspective of ${chapterDef.pov}. We only know what ${chapterDef.pov} knows, sees, notices, and feels.\n\n`;
+  const isOmniscient = Boolean(povType && /omniscient/i.test(povType));
+  if (povType && chapterDef.pov && !isOmniscient) {
+    povInstruction = `\nThe final chapter prose will be written in ${povType} from the perspective of ${chapterDef.pov} (so plan ONLY what ${chapterDef.pov} knows, sees, notices, hears, and feels). HOWEVER, write the numbered beats themselves in clear THIRD-PERSON PRESENT TENSE using character names (e.g., "${chapterDef.pov} enters the kitchen..."; NEVER write beats in first-person "I/me").\n\n`;
   } else if (povType) {
-    povInstruction = `\nYou MUST plan this chapter in ${povType}.\n\n`;
+    povInstruction = `\nThe final chapter prose will be written in ${povType}. Write the numbered beats themselves in clear THIRD-PERSON PRESENT TENSE using character names (never first-person "I/me").\n\n`;
   } else if (chapterDef.pov) {
-    povInstruction = `\nYou MUST plan this chapter strictly from the perspective of ${chapterDef.pov}. We only know what ${chapterDef.pov} knows, sees, notices, and feels.\n\n`;
+    povInstruction = `\nPlan this chapter strictly from what ${chapterDef.pov} knows, sees, notices, and feels, writing the numbered beats in clear THIRD-PERSON PRESENT TENSE using character names (never first-person "I/me").\n\n`;
   }
 
   if (povInstruction) {
@@ -1438,9 +1451,9 @@ export async function generateChapterBeats(
     userPrompt += buildGuardrailsBlock({ craft: '', antiSlop: '', antiPatterns: guardrails.antiPatterns });
   }
 
-  const povLensRule = activePovChar?.name
-    ? `4. Frame every beat through ${activePovChar.name}'s distinct perceptual lens, emotional defenses, and worldview (what ${activePovChar.name} specifically notices, misinterprets, jokes about, or fixates on).\n5. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`
-    : `4. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`;
+  const povLensRule = activePovChar?.name && !isOmniscient
+    ? `4. Write every beat in clear THIRD-PERSON PRESENT TENSE using character names (NEVER first-person "I/me"), even if the chapter summary or final novel is First Person.\n5. Frame each beat around what ${activePovChar.name} specifically observes, misreads, reacts to, or feels.\n6. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`
+    : `4. Write every beat in clear THIRD-PERSON PRESENT TENSE using character names (NEVER first-person "I/me"), even if the chapter summary or final novel is First Person.\n5. Output ONLY the numbered list of beats (1. [beat], 2. [beat], etc.). Do not include pleasantries, disclaimers, or extra conversational text.`;
 
   userPrompt += `--- BEAT PLANNING REQUEST ---\n` +
     `Generate a detailed, sequential numbered outline of 5 to 10 scene beats for Chapter ${chapterNumber}: "${chapterDef.title}".\n\n` +
