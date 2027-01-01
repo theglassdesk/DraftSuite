@@ -1089,7 +1089,19 @@ export async function generateSynopsis(
   const guardrailsBlock = buildGuardrailsBlock(guardrails, 'Adhere to the following writing guardrails:');
   const messages: Message[] = [
     { role: 'system', content: systemPrompt },
-    { role: 'user', content: `${guardrailsBlock}Write a detailed 2-3 paragraph synopsis for a novel titled "${title}".\n\nPremise: ${premise}${buildSeriesContextString(seriesContext)}\n\nDo not include any pleasantries, just the synopsis text.` }
+    {
+      role: 'user',
+      content: `${guardrailsBlock}Write a detailed 2-3 paragraph synopsis for a novel titled "${title}".
+
+SYNOPSIS PERSPECTIVE RULE (MANDATORY):
+- Always write the synopsis in clear, objective THIRD-PERSON PRESENT TENSE using the characters' actual names (e.g., "Clara's van breaks down...", "Marcus offers...").
+- NEVER write the synopsis in first-person ("I", "me", "my"), even when the Author Voice Profile specifies First Person for the novel's chapter prose.
+- Give all primary leads balanced weight (capturing both their external stakes and internal conflicts), and preserve the premise's genre tone and heat level.
+
+Premise: ${premise}${buildSeriesContextString(seriesContext)}
+
+Do not include any pleasantries, just the synopsis text.`
+    }
   ];
   return generateChatCompletion(apiUrl, model, messages, 0.8, undefined, provider, undefined, undefined, apiKey, onChunk);
 }
